@@ -12,8 +12,9 @@ backends, the grade-shell workflow (every setting and report field), the GSLIB-c
 native and Python interfaces, building from source, testing and versioning. The [User Guide](user_guide.md) covers
 everyday use.
 
-Everything stated here was checked against release 3.4.2 (Python package `deeprbf` and native module
-`deeprbf_recovered`, both 3.4.2). Cite the release as Ndonde (2026), DeepRBF version 3.4.2, archived on Zenodo
+This manual was checked against release 3.4.2 and updated for 3.5.0 and 3.5.1 (Python package `deeprbf` and native
+module `deeprbf_recovered`, which must have the same version). Cite the release you used, for example Ndonde (2026),
+DeepRBF version 3.5.1, archived on Zenodo
 (all versions: https://doi.org/10.5281/zenodo.24232966; each release also has its own version DOI).
 
 # Architecture
@@ -492,9 +493,11 @@ Linux (GCC 13).
 
 # Testing
 
-`ctest` runs 19 native tests, including a numerical regression test. `python -m pytest tests` runs 280 Python
+`ctest` runs 19 native tests, including a numerical regression test. `python -m pytest tests` runs 286 Python
 tests with the built module on `PYTHONPATH`; `test_svgp.py` needs PyTorch and Windows-only bootstrap tests skip
-elsewhere. `benchmarks/` holds the scripts and raw results behind the paper's timing and accuracy figures
+elsewhere. Continuous integration (`.github/workflows/ci.yml`) builds from source and runs both suites on Ubuntu
+24.04 and Windows Server 2022 for every push to `main` and every pull request; the conda `Library/bin` DLL
+directory is added on Windows only when it exists, so the tests also run with python.org builds. `benchmarks/` holds the scripts and raw results behind the paper's timing and accuracy figures
 (`bench_deeprbf.py` B0–B7, `bench_geostats.py` G1–G3).
 
 # Versioning
@@ -511,6 +514,7 @@ Zenodo with its own DOI.
 | 3.4.1 | signed-distance example uses a constant drift; Windows-only test skipped elsewhere (DOI 10.5281/zenodo.24241552) |
 | 3.4.2 | regularisation sign fixed for the linear and multiquadric kernels; B3/B5 benchmark additions; these manuals (DOI 10.5281/zenodo.24246601) |
 | 3.5.0 | tabulated kernel evaluation; H-matrix/ACA product with hybrid preconditioner and exact residual check; benchmark B7 |
+| 3.5.1 | symmetric two-level preconditioner: iterative fits converge for cubic, multiquadric and Gaussian kernels |
 
 # References
 
