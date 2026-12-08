@@ -2,7 +2,7 @@
 # Founder and CEO: Ramadhani W. Ndonde.
 import sys, unittest, os
 from pathlib import Path
-_dll = os.add_dll_directory(str(Path(sys.prefix)/"Library"/"bin")) if os.name == "nt" else None
+_dll = os.add_dll_directory(str(Path(sys.prefix)/"Library"/"bin")) if os.name == "nt" and (Path(sys.prefix)/"Library"/"bin").is_dir() else None
 from pathlib import Path
 import numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'python'))
