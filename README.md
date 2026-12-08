@@ -1,12 +1,17 @@
 # DeepRBF
 
+[![CI](https://github.com/Ndonde79/DeepRBF/actions/workflows/ci.yml/badge.svg)](https://github.com/Ndonde79/DeepRBF/actions/workflows/ci.yml)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24232966.svg)](https://doi.org/10.5281/zenodo.24232966)
+
 DeepRBF is a C++ engine with a Python interface for implicit geological modelling with radial basis functions
 (RBF) and for the geostatistics used inside the resulting shapes.
 
-- **Implicit modelling:** exact RBF interpolation with a linear drift (Gaussian, linear, cubic, thin-plate,
-  multiquadric kernels), dense or iterative (GMRES with a two-level domain-decomposition preconditioner) solvers,
-  a hierarchical (H-matrix/ACA) product for large fits with long-tailed kernels (3.5.0), contact-based ore shells,
-  paired lens surfaces and categorical (domain) probability models.
+- **Implicit modelling:** RBF interpolation with no, constant or linear drift and a nugget as regularisation.
+  Covariance kernels with a range (spherical, exponential, generalised Cauchy, Gaussian) as well as linear, cubic,
+  thin-plate and multiquadric. Solvers: dense direct; sparse Cholesky with a Schur complement for the compactly
+  supported spherical kernel; iterative GMRES with a two-level domain-decomposition
+  preconditioner; a hierarchical (H-matrix/ACA) product for large fits with long-tailed kernels. Contact-based ore
+  shells, paired lens surfaces and categorical (domain) probability models.
 - **Geostatistics:** variograms and cross-variograms, ordinary and block kriging, co-kriging with a linear model
   of coregionalisation, indicator kriging and sequential indicator simulation, truncated (pluri-)Gaussian
   simulation with Gibbs conditioning, SNESIM multiple-point simulation, change of support.
@@ -34,7 +39,8 @@ pip install "deepfusion_deeprbf-3.5.1-cp311-cp311-win_amd64.whl[workflow]"
 ```
 
 The `workflow` extra adds scikit-image for the grade-shell workflow. The release wheel is portable: OpenMP only,
-without oneMKL or ScalFMM. On other platforms, build from source.
+without oneMKL or ScalFMM. On Linux and other platforms, build from source (below); the Linux build is tested on
+every change.
 
 ## Build from source
 
@@ -93,6 +99,9 @@ software paper. See [benchmarks/README.md](benchmarks/README.md).
 `python -m pytest tests` (or `python tests/<file>.py` for the unittest files) once the built module is on
 `PYTHONPATH`. `test_svgp.py` needs PyTorch.
 
+Continuous integration ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) builds the engine from source and
+runs both test suites on Ubuntu 24.04 and Windows Server 2022 for every push to `main` and every pull request.
+
 ## Licence
 
 BSD 3-Clause, see [LICENSE](LICENSE). Third-party components keep their own licences: Eigen (MPL-2.0),
@@ -106,8 +115,10 @@ If you use DeepRBF, please cite the software release (metadata in [CITATION.cff]
 "Cite this repository" button gives APA and BibTeX):
 
 > Ndonde, R. W. (2026). *DeepRBF: implicit geological modelling and geostatistics with radial basis functions*
-> (Version 3.5.1) [Computer software]. DeepFusion Geoscience Limited. https://github.com/Ndonde79/DeepRBF
+> (Version 3.5.1) [Computer software]. DeepFusion Geoscience Limited. https://doi.org/10.5281/zenodo.24232966
 
-A software paper describing DeepRBF (release 3.4.2) has been submitted to *Computers & Geosciences*.
+The DOI above resolves to the latest release; each release also has its own version DOI on Zenodo.
+
+A software paper describing DeepRBF is under review at *Applied Computing and Geosciences*.
 
 Models built with DeepRBF are drafts for Competent Person review.

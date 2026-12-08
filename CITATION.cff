@@ -15,6 +15,11 @@ authors:
 version: 3.5.1
 date-released: 2026-11-23
 license: BSD-3-Clause
+doi: 10.5281/zenodo.24232966
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.24232966
+    description: Concept DOI for all DeepRBF releases (Zenodo)
 repository-code: "https://github.com/Ndonde79/DeepRBF"
 keywords:
   - implicit modelling
