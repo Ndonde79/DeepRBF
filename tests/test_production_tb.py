@@ -2,7 +2,7 @@
 # Founder and CEO: Ramadhani W. Ndonde.
 import sys, unittest, os
 from pathlib import Path
-_dll = os.add_dll_directory(str(Path(sys.prefix)/"Library"/"bin")) if os.name == "nt" else None
+_dll = os.add_dll_directory(str(Path(sys.prefix)/"Library"/"bin")) if os.name == "nt" and (Path(sys.prefix)/"Library"/"bin").is_dir() else None
 from pathlib import Path
 import numpy as np
 from deeprbf._legacy.turning_bands_v3 import (VariogramSpec,TBSpec,TurningBandsFieldV3,conditional_tb_simulation_v3,clean_conditioning_data)

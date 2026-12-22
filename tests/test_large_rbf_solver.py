@@ -3,7 +3,7 @@
 """3.3.2 large-RBF solver: iterative path on drillhole-like data, solver controls, explicit predict backend."""
 import unittest
 import os, sys
-_dll_handle = os.add_dll_directory(os.path.join(sys.prefix, "Library", "bin")) if os.name == "nt" else None
+_dll_handle = os.add_dll_directory(os.path.join(sys.prefix, "Library", "bin")) if os.name == "nt" and os.path.isdir(os.path.join(sys.prefix, "Library", "bin")) else None
 import numpy as np
 import deeprbf_recovered as d
 
