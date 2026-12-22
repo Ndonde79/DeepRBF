@@ -140,6 +140,22 @@ PatternSet scan_patterns(const std::vector<std::int32_t>& ti,
     return ps;
 }
 
+// Portable draws (4.0.1): std::shuffle and std::discrete_distribution are implementation-defined, so the
+// same seed gave different realisations under MSVC and GCC. These use only mt19937_64's output.
+double u01(std::mt19937_64& g) { return ((double)(g() >> 11) + 0.5) * (1.0 / 9007199254740992.0); }
+std::uint64_t below(std::mt19937_64& g, std::uint64_t n) {          // unbiased integer in [0, n)
+    const std::uint64_t lim = std::numeric_limits<std::uint64_t>::max() - std::numeric_limits<std::uint64_t>::max() % n;
+    std::uint64_t v; do { v = g(); } while (v >= lim); return v % n;
+}
+template <class T> void portable_shuffle(std::vector<T>& v, std::mt19937_64& g) {
+    for (std::size_t i = v.size(); i > 1; --i) std::swap(v[i - 1], v[below(g, i)]);
+}
+int draw_category(const std::vector<double>& p, std::mt19937_64& g) {
+    double u = u01(g) * std::accumulate(p.begin(), p.end(), 0.0), c = 0.0; int last = 0;
+    for (std::size_t i = 0; i < p.size(); ++i) { if (p[i] > 0) last = (int)i; c += p[i]; if (u < c && p[i] > 0) return (int)i; }
+    return last;
+}
+
 std::vector<double> normalize(std::vector<double> p) {
     for (auto& v : p) if (!(v > 0.0)) v = 0.0;
     double s = std::accumulate(p.begin(), p.end(), 0.0);
@@ -267,6 +283,30 @@ SnesimNativeResult snesim_native_static(
             target = ps.prior;
         target = normalize(target);
 
+        // Strebelle multigrid relocation (4.0.1): hard data off this lattice are copied to the nearest empty,
+        // active lattice node for this grid only (closest datum wins, ties to raster order), then cleared.
+        std::vector<std::int64_t> relocated;
+        if (stride > 1) {
+            std::map<std::int64_t, std::pair<std::int64_t, std::int32_t>> best;   // node -> (d2, value)
+            const std::int64_t lx = (nx - 1) / stride * stride, ly = (ny - 1) / stride * stride, lz = (nz - 1) / stride * stride;
+            auto near = [&](std::int64_t v, std::int64_t last) {
+                std::int64_t q = (2 * v + stride) / (2 * stride) * stride;        // round half up, as in the Python path for v >= 0
+                return std::min(q, last); };
+            for (std::int64_t fi = 0; fi < (std::int64_t)hard_data.size(); ++fi) {
+                if (hard_data[fi] == SNESIM_UNKNOWN || (!simulation_mask.empty() && !simulation_mask[fi])) continue;
+                std::int64_t t = fi; const std::int64_t x = t % nx; t /= nx; const std::int64_t y = t % ny; t /= ny; const std::int64_t z = t;
+                if (x % stride == 0 && y % stride == 0 && z % stride == 0) continue;
+                const std::int64_t X = near(x, lx), Y = near(y, ly), Z = is2d ? 0 : near(z, lz);
+                const std::int64_t ni = flat3(Z, Y, X, nz, ny, nx);
+                if (hard_data[ni] != SNESIM_UNKNOWN || result.values[ni] != SNESIM_UNKNOWN || (!simulation_mask.empty() && !simulation_mask[ni])) continue;
+                const std::int64_t d2 = (X - x) * (X - x) + (Y - y) * (Y - y) + (Z - z) * (Z - z);
+                auto it = best.find(ni);
+                if (it == best.end() || d2 < it->second.first) best[ni] = {d2, hard_data[fi]};
+            }
+            for (auto& kv : best) { result.values[kv.first] = kv.second.second; relocated.push_back(kv.first); }
+            result.diagnostics.relocated_hard += (std::int64_t)relocated.size();
+        }
+
         std::vector<std::int64_t> path;
         for (std::int64_t z = 0; z < nz; ++z) {
             for (std::int64_t y = 0; y < ny; ++y) {
@@ -279,7 +319,7 @@ SnesimNativeResult snesim_native_static(
                 }
             }
         }
-        std::shuffle(path.begin(), path.end(), rng);
+        portable_shuffle(path, rng);
 
         for (auto fi : path) {
             std::int64_t tmp = fi;
@@ -330,17 +370,17 @@ SnesimNativeResult snesim_native_static(
 
             if(!soft.empty()){
                 std::vector<double> logp(p.size());double largest=-std::numeric_limits<double>::infinity();
-                for(size_t c=0;c<p.size();++c){logp[c]=p[c]>0?std::log(p[c])+soft_tau*(std::log(std::max(soft[fi*p.size()+c],1e-12))-std::log(std::max(ps.prior[c],1e-12))):-std::numeric_limits<double>::infinity();largest=std::max(largest,logp[c]);}
+                for(size_t c=0;c<p.size();++c){logp[c]=p[c]>0?std::log(p[c])+soft_tau*(std::log(std::max(soft[fi*p.size()+c],1e-12))-std::log(std::max(target[c],1e-12))):-std::numeric_limits<double>::infinity();largest=std::max(largest,logp[c]);}
                 for(size_t c=0;c<p.size();++c)p[c]=std::exp(logp[c]-largest);
                 p=normalize(p);
             }
-            std::discrete_distribution<int> dd(p.begin(), p.end());
-            int ci = dd(rng);
+            int ci = draw_category(p, rng);
             result.values[fi] = categories[ci];
             running[ci] += 1.0;
             informed    += 1.0;
             ++result.diagnostics.simulated_nodes;
         }
+        for (auto ni : relocated) result.values[ni] = SNESIM_UNKNOWN;
     }
 
     return result;

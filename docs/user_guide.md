@@ -1,8 +1,8 @@
 ---
 title: "DeepRBF User Guide"
-subtitle: "Grade shells and geostatistics from drillhole data. Version 3.5.1"
+subtitle: "Grade shells, lodes, geostatistics and geometry uncertainty from drillhole data. Version 4.0.0"
 author: "Ramadhani W. Ndonde, DeepFusion Geoscience Limited"
-date: "November 2026"
+date: "December 2026"
 ---
 
 # About this guide
@@ -26,6 +26,11 @@ report field, the full Python and native interface, and build options.
   signed distance and contacts.
 - **Geostatistics.** Ordinary and simple kriging, sequential Gaussian simulation (SGS) and sequential indicator
   simulation (SIS), with GSLIB-style variograms and search ellipsoids.
+- **Lodes (4.0).** Vein-style lodes linked hole to hole, built as one categorical model; see the chapter "Lode
+  modelling".
+- **Uncertainty and drill targeting (4.0).** P10/P50/P90 shells and tonnages from conditional realisations,
+  withheld-hole checks, drill targeting by value of information and a learned structural warp; see the chapter
+  "Uncertainty and drill targeting".
 - **Speed.** Fitting 18,000 composites with a compact (spherical) kernel takes about 40 seconds on a two-core computer, because
   the engine uses a sparse solver for compact kernels.
 
@@ -33,24 +38,25 @@ report field, the full Python and native interface, and build options.
 
 ## Windows (release wheel)
 
-You need 64-bit Python 3.11. Any Python 3.11 works (python.org, Anaconda or Miniconda). With conda, a separate
-environment keeps DeepRBF apart from other tools:
+You need 64-bit Python 3.11, 3.12 or 3.13 (python.org, Anaconda or Miniconda). With conda, a separate environment
+keeps DeepRBF apart from other tools:
 
 ```
-conda create -n deeprbf python=3.11
+conda create -n deeprbf python=3.12
 conda activate deeprbf
 ```
 
-Download `deepfusion_deeprbf-3.5.1-cp311-cp311-win_amd64.whl` and `SHA256SUMS` from the
-[latest release](https://github.com/Ndonde79/DeepRBF/releases/latest). Check the file before installing: the hash
+Download the wheel for your Python version (`cp311`, `cp312` or `cp313`), for example
+`deepfusion_deeprbf-4.0.0-cp312-cp312-win_amd64.whl`, and `SHA256SUMS`. Check the file before installing: the hash
 printed by `certutil` must match the line for the wheel in `SHA256SUMS`.
 
 ```
-certutil -hashfile deepfusion_deeprbf-3.5.1-cp311-cp311-win_amd64.whl SHA256
-pip install "deepfusion_deeprbf-3.5.1-cp311-cp311-win_amd64.whl[workflow]"
+certutil -hashfile deepfusion_deeprbf-4.0.0-cp312-cp312-win_amd64.whl SHA256
+pip install "deepfusion_deeprbf-4.0.0-cp312-cp312-win_amd64.whl[workflow]"
 ```
 
-The `[workflow]` part also installs scikit-image, which the shell workflow uses to contour the wireframe.
+The `[workflow]` part also installs scikit-image, which the shell workflow uses to contour the wireframe. Other extras:
+`[pit]` (shapely, for pit surfaces), `[svgp]` (PyTorch, for the SVGP shell classifier) and `[all]`.
 
 Check the installation:
 
@@ -58,7 +64,7 @@ Check the installation:
 python -c "import deeprbf, deeprbf_recovered as n; print(deeprbf.__version__, n.__version__)"
 ```
 
-Both numbers must read `3.5.1`. DeepRBF refuses to start if the Python package and the compiled engine come from
+Both numbers must read `4.0.0`. DeepRBF refuses to start if the Python package and the compiled engine come from
 different versions; reinstall the wheel if they differ.
 
 ## Linux and macOS
@@ -450,6 +456,205 @@ direction of the major axis as an (east, north, up) vector.
 Targets with fewer than `min_data` samples in the search ellipsoid get `NaN`. `sgs_gslib` returns an array of
 shape (targets, realisations) in original grade units; `sis_gslib` returns the same shape with category codes.
 
+# Lode modelling
+
+Vein-style deposits are modelled as lodes: each hole's ore intercept is linked to intercepts in neighbouring holes
+where they line up in the vein plane, and each linked set becomes one solid. `deeprbf.lodes` does this from the
+composites, and builds all lodes as one categorical model.
+
+```python
+import deeprbf
+from deeprbf import lodes
+
+S = lodes.geometry_samples(samples)       # drillholes only
+I, members = lodes.build_intercepts(S, ore_col="ORE", max_internal_waste=3.0)
+
+# vein frame from the data: most ore in the fewest lodes
+frames = [lodes.VeinFrame(strike=s, dip=d)
+          for s in (75, 90, 105) for d in (60, 75, 90)]
+table = lodes.compare_frames(I, members, S, frames)
+best = lodes.VeinFrame(table.iloc[0].strike, table.iloc[0].dip)
+
+# link: one intercept per hole per lode, on the lode's local plane
+L = lodes.link_intercepts(I, members, S, best, min_holes=5)
+
+# one field per lode, closed one range past the data; one categorical model
+aniso = deeprbf.Anisotropy(strike=best.strike, dip=best.dip, plunge=0.0,
+                           ratios=(4.7, 2.5, 1.0))
+F = lodes.lode_fields(S, L, members, nodes, aniso, tau=0.1, close_range=6.0)
+label = lodes.assemble_categorical(F, below=nodes[:, 2] < surface_z)
+```
+
+| Setting | Use |
+| --- | --- |
+| `max_internal_waste` | Logged internal waste merged into one intercept (metres down hole, default 3). Larger values give fewer, thicker lodes. |
+| `max_cumulative_waste` | Total internal waste allowed in one intercept (default `max_internal_waste`). |
+| `max_unknown` | Unsampled ground (no sample row or no ore flag) that may be bridged; default 0, an explicit bridging decision. |
+| `tol0`, `tol1` | Across-plane tolerance for a link: `tol0 + tol1 x distance` (default 8 m + 6 cm per metre). |
+| `range_strike`, `range_dip` | Search ellipse for links in the vein plane (default 85 x 42.5 m). |
+| `local_radius` | Radius of the lode's local plane used to refuse chaining (default 40 m). |
+| `min_holes` | Smallest lode kept (default 5 holes). |
+| `ratios` | Range ratios of the anisotropy (major, semi, minor). Take them from directional variograms of the ore flag. |
+| `close_range` | Distance past the last intercept, in scaled units, where each lode closes. With ratios equal to the ranges, 6 is about one range. |
+
+Use drillholes for geometry. Channel and blast-hole samples sit along benches or in short vertical holes; linked like
+drillholes they create flat bands of false continuity. Give them a `SAMPLE_TYPE` column and they are left out unless
+asked for.
+
+Model lodes from all the drilling, from the original surface, and deplete at the end (`below=`): the mined-out part
+carries the continuity.
+
+# Uncertainty and drill targeting
+
+DeepRBF 4.0 adds geometry uncertainty to the shell workflow: leave-one-out and withheld-hole checks in seconds,
+hundreds of equally probable shells, P10/P50/P90 shells and tonnages, drill targeting, and a learned structural warp.
+Every function is in `deeprbf.uncertainty` and runs in the native engine; there is nothing to switch on.
+
+> Withheld-hole scores in this chapter support geometry decisions: which nugget, kernel or warp to use, and where the
+> next hole removes the most uncertainty. They are not a measure of the resource model. The shells and the block model
+> are always built from all holes.
+
+## The workflow in six steps
+
+The example below models one domain from drillhole points `X` (n × 3, metres), signed values `f` (negative inside,
+0 on contacts) and hole identifiers `hole` (one per point: integers, or text such as `TH046` since 4.0.2).
+The sign matters: data coded positive inside give `p_inside` as the probability of being outside. `grid` holds the block centroids.
+
+```python
+import numpy as np
+from deeprbf import uncertainty as u
+
+# 1. nugget ratio: smallest withheld-hole error over a few values
+tau, errors = u.tune_nugget(X, f, hole, taus=[0.0, 0.1, 0.3, 1.0, 3.0, 10.0])
+
+# 2. amplitude of the uncertainty: calibrated on contacts at withheld holes
+b = u.slope_contacts(X, f, hole, tau=tau)            # slope_loho for indicator data
+
+# 3. realisations: P(inside) per block, inside masks, tonnes per realisation
+block_t = np.full(len(grid), 2.5 ** 3 * 2.65)        # block volume x density (t)
+r = u.realisations(X, f, grid, b=b, tau=tau, nreal=200, seed=1,
+                   keep_masks=True, block_tonnes=block_t, target_nugget=1.0)
+p = r["p_inside"]
+
+# 4. P90 / P50 / P10 shells: contour p at 0.9, 0.5 and 0.1
+t10, t50, t90 = np.percentile(r["tonnes"], [10, 50, 90])
+
+# 5. drill targeting: the holes that remove the most tonnage uncertainty
+pick = u.select_holes(r["masks"], grid, collars, azimuth, dip, length,
+                      k=5, spacing=2.5, max_dist=1.8, block_tonnes=block_t)
+
+# 6. several domains: one label per block (no gaps, no overlaps)
+labels = u.categorical([inside_dom1, inside_dom2], precedence=[1, 0])
+```
+
+The block model comes from the shells, never the reverse. Each realisation's masks are turned into a categorical
+block model in step 6.
+
+For the deterministic field use `u.interpolate` (or `deeprbf.evaluate_tiled` for large grids). The `mean_field` of
+`realisations` is the average of simulated fields: with few realisations it carries simulation noise and is not the
+interpolant. Contouring `p` gives the P10, P50 and P90 shells.
+
+## Choosing the settings
+
+| Setting | Use |
+| --- | --- |
+| `tau` (nugget ratio) | From withheld-hole error (step 1). Choose it before any warp, so the warp cannot imitate a missing nugget. |
+| `slope_contacts` | Default for contact or signed-distance data. It calibrates the uncertainty on the contact positions at withheld holes. It assumes the body continues between holes: it warns (4.0.2) when more than 10 % of withheld contacts are not predicted by the neighbouring holes at all (`contact_support`). |
+| `slope_loho` | Indicator coding (no contact points), and thin, discontinuous bodies coded as a capped signed distance when `slope_contacts` warns. On Thalanga FarEast massive sulphide, `slope_contacts` gave realisation volumes of 0.44–4.69 Mm³ (P10–P90) around a 0.16 Mm³ shell; `slope_loho` gave 0.15–0.38 Mm³. |
+| `target_nugget` | 1 for sample (composite) support. Use the block's variance-reduction factor for blocks, and 0 for smooth geometry such as contacts. Leaving the nugget out when it is large makes P(inside) badly overconfident. |
+| `nreal` | 100–200 for P(inside) and tonnage. At least 200 for drill targeting. |
+| `isotonic_fit_apply` | Optional. It recalibrates reported probabilities from withheld-hole predictions. It corrects overconfident high P values but can reduce ranking skill, so it is not the default. |
+
+## The learned warp
+
+The warp is a smooth, invertible deformation of space, learned from the data, that makes the structure isotropic. It is
+accepted only if two conditions hold:
+
+- the withheld-hole error on check holes, never used for tuning, drops by more than 10 %;
+- the Jacobian determinant stays between 0.2 and 5 everywhere.
+
+Otherwise the engine keeps the unwarped model. Tuning runs in Python (`deeprbf.uncertainty.fit_warp`). The trained warp is
+applied in C++ through `v4.VelocityWarp`. The warp was rejected at Kilamongo (veins, no smooth structure) and SYN-LODE
+(a smooth plane already fits). It was accepted in 2 of 3 folds at Thalanga, with small gains.
+
+## What the tests on real and synthetic deposits showed
+
+| Deposit | Result |
+| --- | --- |
+| Kilamongo South (veins, 352 holes) | Withheld-hole P(≥ 0.5 g/t) is calibrated once the nugget is simulated at the targets: 0.27 predicted against 0.27 observed. The drilling supports the proportion of ore-grade material (P10–P90 198,000–215,000 m³), not a continuous 0.5 g/t shell. |
+| SYN-LODE (synthetic, known truth) | The MAIN lode mid-surface lies within a median 2.2–2.9 m of the truth at withheld holes. With the contact-calibrated slope, confidently wrong points fall from 2.0 % to 0.36 %. |
+| Thalanga (VHMS, ore horizon; GSQ DS100103, CC BY 4.0) | AUC 0.82–0.93 at withheld holes; calibrated up to P = 0.6 and overconfident above it. Isotonic recalibration corrects the high end. |
+
+The full tables are in the Technical Reference, chapter "Geometry uncertainty".
+
+## Limitations
+
+- The realisations use the linear kernel (−r). The cubic kernel has no spectral simulation yet.
+- Warp tuning uses the dense path. Above about 20,000 points it tunes on a subsample of holes.
+- Faults must be supplied as surfaces (`fault_block_id`, experimental). Learned faults and fault uncertainty are not
+  included.
+- Density is an input. Tonnages are only as good as the density supplied.
+
+# New in 4.1
+
+## Threads
+
+DeepRBF uses all physical cores by default. Set `DEEPRBF_THREADS=8` (environment) or call
+`deeprbf.set_threads(8)` to change it; `deeprbf.runtime_info()` shows what is in use and warns when fewer threads
+than cores are active.
+
+## Shell settings
+
+```json
+"trend": {"ranges": [500, 500, 100],
+          "line": {"plane": "xz", "points": [[1000, 300], [1600, 560], [2200, 100]], "smooth": 40}},
+"surface": {"iso": 0.48, "spacing": 10, "topography": "collars.csv", "topography_ramp": 20,
+            "distance_limit": {"lengths": [150, 150, 50], "ramp": 20}, "write_unlimited": true},
+"drillholes": {"no_data": {"intervals": "mixed_intervals.csv"}},
+"geometry": {"offsets": [-2, -1, 1, 2], "width_axis": [1, 0, 0], "contact_support": true}
+```
+
+- `trend.line`: a trend line drawn in one plane (`xz`, `xy` or `yz`); ranges are along the line, along the third
+  axis and across the line. Use it when the body bends; a single plane would join the limbs through the bend.
+- `topography_ramp`, `distance_limit`: smooth limits (metres over which the field falls by one unit). The distance
+  limit is measured in the model frame from the composites at or above the cut-off.
+- `no_data`: intervals (`hole, from, to`) that should count neither as ore nor as waste.
+- `geometry`: on by default. The report gives true widths of the intercepts (file `<name>_intercepts.csv`), volumes
+  with the boundary moved by the offsets, and contact support (share of contacts the neighbouring holes do not
+  predict; a high share means the shell is drawn across gaps in the data).
+
+## Several domains in one model
+
+`python -m deeprbf.workflow.domains settings.json` with `"domain": "<column of logged codes>"` and optionally
+`"blocks": {"size": [10, 10, 5]}`. All domains come from one solve; their wireframes share contacts and the block
+model (`<name>_blocks.csv`, a fraction per domain) is derived from the same surfaces.
+
+## Datamine files
+
+`.dm` tables (extended precision) can be given wherever a CSV is accepted for drillholes, as topography, or as a
+wireframe (`*tr.dm` with its `*pt.dm`). Large block models: `deeprbf.datamine.iter_chunks(path, columns, rows)`.
+
+## Regression kriging, empirical Bayes kriging, BME
+
+```python
+from deeprbf import Covariance, regression_kriging, kriging_external_drift, empirical_bayes_kriging, bme
+cov = Covariance(0.1, [("exponential", 0.9, (80, 60, 20))], dip=20, dip_azimuth=90, pitch=0)
+rk  = regression_kriging(X, v, Q, cov, covariates=G, covariates_q=Gq)            # trend from covariates + residual
+ebk = empirical_bayes_kriging(X, v, Q, transform="log")                           # variogram uncertainty included
+post = bme(X_hard, v_hard, Q, cov, X_soft=Xs, soft_low=-np.inf, soft_high=dl)   # below-detection values as soft data
+```
+
+## Synthetic truth benchmark
+
+`deeprbf.truth.build` makes a deposit known everywhere inside a shell; `drill` samples it at your real intervals;
+`score` and `baselines` measure any model between the holes. Use it to compare methods and settings; the numbers are
+synthetic.
+
+## Release package
+
+`scripts\MAKE_RELEASE.cmd` (after the acceptance run of the same commit) writes a local release folder; nothing is
+published.
+
 # Troubleshooting
 
 | Message or symptom | Cause and fix |
@@ -458,7 +663,7 @@ shape (targets, realisations) in original grade units; `sis_gslib` returns the s
 | `unknown method ...` | `method` must be `indicator`, `signed_distance` or `contacts` |
 | `unknown RBF kernel: ...` | check the kernel spelling, e.g. `thin_plate`, not `thinplate` |
 | `set_drift("none"): kernel "linear" is not positive definite` | `linear`, `cubic`, `thin_plate` and `multiquadric` need a drift; use `constant` or `linear` |
-| `DeepRBF Python 3.5.1 requires native 3.5.1; loaded ...` | the Python package and the engine come from different releases; reinstall the wheel |
+| `DeepRBF Python 4.0.0 requires native 4.0.0; loaded ...` | the Python package and the engine come from different releases; reinstall the wheel |
 | `No module named skimage` | install with the `[workflow]` extra, or `pip install scikit-image` |
 | `survey table lacks columns [...]; set them in "columns"` | a name in `drillholes.columns` does not match your CSV header (names are case-sensitive) |
 | holes listed in `holes_skipped_...` | those holes have no collar or no survey record; fix the database |

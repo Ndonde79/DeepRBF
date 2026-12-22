@@ -39,6 +39,7 @@
 
 namespace py = pybind11;
 void bind_audited_engine(py::module_& m);
+void bind_deeprbf4(py::module_& m);  // DeepRBF 4.0 functions (submodule v4)
 using namespace deeprbf;
 
 // =============================================================================
@@ -58,6 +59,7 @@ static std::vector<Point3> points_to_vector(
 // =============================================================================
 PYBIND11_MODULE(deeprbf_recovered, m) {
     bind_audited_engine(m);
+    bind_deeprbf4(m);
     m.doc() = "DeepRBF Core Engine: RBF, implicit geology, OK, SGS, IK, SIS, "
               "cokriging, block kriging, change of support, SNESIM.";
 
@@ -277,6 +279,13 @@ PYBIND11_MODULE(deeprbf_recovered, m) {
              py::arg("eta") = 1.5, py::arg("leaf_size") = 64, py::arg("near_memory_mb") = 2048.0,
              "3.5.0: H-matrix/ACA product in the iterative solver: mode \"auto\" (n >= 4000), \"on\" or \"off\".")
         .def_static("hmatrix_mode", &NativeExactRBFImplicitModel::hmatrix_mode)
+        .def_static("fit_predict_multi", &NativeExactRBFImplicitModel::fit_predict_multi, py::arg("kernel"), py::arg("epsilon"),
+             py::arg("regularization"), py::arg("drift"), py::arg("centers"), py::arg("values_row_major"), py::arg("k"), py::arg("queries"),
+             py::call_guard<py::gil_scoped_release>(),
+             "4.1: one dense factorisation for k right-hand sides; returns predictions (len(queries) x k, row-major).")
+        .def_static("set_hmatrix_lowrank_memory_mb", &NativeExactRBFImplicitModel::set_hmatrix_lowrank_memory_mb, py::arg("megabytes"),
+             "4.1: memory budget for the H-matrix low-rank factors; above it the iterative solve uses the exact matrix-free product.")
+        .def_static("hmatrix_lowrank_memory_mb", &NativeExactRBFImplicitModel::hmatrix_lowrank_memory_mb)
         .def_static("set_preconditioner_form", &NativeExactRBFImplicitModel::set_preconditioner_form, py::arg("form"),
                     "Two-level preconditioner form: \"auto\" (default, 3.5.1), \"symmetric\", \"hybrid\" or \"additive\" (3.5.0).")
         .def_static("preconditioner_form", &NativeExactRBFImplicitModel::preconditioner_form)
@@ -671,6 +680,7 @@ PYBIND11_MODULE(deeprbf_recovered, m) {
             out["estimate"]  = res.estimate;
             out["variance"]  = res.variance;
             out["n_samples"] = res.n_samples;
+            if (!res.n_available.empty()) out["n_available"] = res.n_available;
             return out;
         },
         py::arg("sample_xyz"), py::arg("sample_values"), py::arg("target_xyz"),
@@ -693,6 +703,7 @@ PYBIND11_MODULE(deeprbf_recovered, m) {
             out["estimate"]  = res.estimate;
             out["variance"]  = res.variance;
             out["n_samples"] = res.n_samples;
+            if (!res.n_available.empty()) out["n_available"] = res.n_available;
             return out;
         },
         py::arg("sample_xyz"), py::arg("sample_values"), py::arg("target_xyz"),
@@ -714,6 +725,7 @@ PYBIND11_MODULE(deeprbf_recovered, m) {
             out["estimate"]  = res.estimate;
             out["variance"]  = res.variance;
             out["n_samples"] = res.n_samples;
+            if (!res.n_available.empty()) out["n_available"] = res.n_available;
             return out;
         },
         py::arg("sample_xyz"), py::arg("sample_values"), py::arg("target_xyz"),
@@ -737,6 +749,7 @@ PYBIND11_MODULE(deeprbf_recovered, m) {
             out["estimate"]  = res.estimate;
             out["variance"]  = res.variance;
             out["n_samples"] = res.n_samples;
+            if (!res.n_available.empty()) out["n_available"] = res.n_available;
             return out;
         },
         py::arg("sample_xyz"), py::arg("sample_values"), py::arg("target_xyz"),
@@ -759,6 +772,7 @@ PYBIND11_MODULE(deeprbf_recovered, m) {
             out["estimate"]  = res.estimate;
             out["variance"]  = res.variance;
             out["n_samples"] = res.n_samples;
+            if (!res.n_available.empty()) out["n_available"] = res.n_available;
             return out;
         },
         py::arg("sample_xyz"), py::arg("sample_values"), py::arg("target_xyz"),
@@ -1252,6 +1266,7 @@ PYBIND11_MODULE(deeprbf_recovered, m) {
             out["estimate"]  = res.estimate;
             out["variance"]  = res.variance;
             out["n_samples"] = res.n_samples;
+            if (!res.n_available.empty()) out["n_available"] = res.n_available;
             return out;
         },
         py::arg("sample_xyz"), py::arg("sample_values"), py::arg("blocks"),
@@ -1372,6 +1387,7 @@ PYBIND11_MODULE(deeprbf_recovered, m) {
             diagnostics["backoff_events"]       = r.diagnostics.backoff_events;
             diagnostics["fallback_to_prior"] = r.diagnostics.fallback_to_prior;
             diagnostics["replicate_sum"] = r.diagnostics.replicate_sum;
+            diagnostics["relocated_hard"] = r.diagnostics.relocated_hard;
 
             py::dict out_dict;
             out_dict["values"]      = out;

@@ -4,10 +4,34 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "deepfusion-deeprbf"
-version = "3.5.1"
-description = "DeepRBF native engine and lithological simulation workflows"
-requires-python = ">=3.11,<3.12"
-dependencies = ["numpy", "pandas", "scipy"]
+version = "4.1.0"
+description = "Implicit geological modelling with radial basis functions: native C++ engine, geostatistics, geometry uncertainty and lode modelling"
+readme = "README.md"
+license = { text = "BSD-3-Clause" }
+authors = [{ name = "Ramadhani W. Ndonde", email = "rndonde@deepfusiongeoscience.com" }]
+maintainers = [{ name = "DeepFusion Geoscience Limited", email = "rndonde@deepfusiongeoscience.com" }]
+requires-python = ">=3.11,<3.14"
+dependencies = ["numpy>=1.24", "pandas>=2.0", "scipy>=1.10"]
+keywords = ["geology", "implicit modelling", "radial basis functions", "geostatistics", "mineral resources", "kriging"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: BSD License",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: C++",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: GIS",
+]
 
 [project.optional-dependencies]
 workflow = ["scikit-image"]
+pit = ["shapely>=2.0"]
+svgp = ["torch>=2.1"]
+all = ["scikit-image", "shapely>=2.0", "torch>=2.1"]
+
+[project.urls]
+Homepage = "https://deepfusiongeoscience.com"

@@ -18,7 +18,8 @@ struct Block {
 struct BlockKrigingResult {
     std::vector<double> estimate;
     std::vector<double> variance;
-    std::vector<int> n_samples;
+    std::vector<int> n_samples;      // used
+    std::vector<int> n_available;    // inside the search before the max_neighbors cut (4.0.1)
 };
 
 BlockKrigingResult block_kriging(

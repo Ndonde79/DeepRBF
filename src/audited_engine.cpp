@@ -25,7 +25,7 @@ void valid_axes(const Axes3& a) {
 Point3 transform(const Point3& p,const Axes3& axes,const Point3& scales) {
     Point3 q{};for(int i=0;i<3;++i)for(int j=0;j<3;++j)q[i]+=axes[i][j]*p[j]/scales[i];return q;
 }
-double distance(const Point3&a,const Point3&b) {return std::hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);}
+[[maybe_unused]] double distance(const Point3&a,const Point3&b) {return std::hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);}
 void input(const std::vector<Point3>& xyz,const std::vector<int>& holes,const std::vector<int>& domains) {
     if(xyz.size()!=holes.size()||xyz.size()!=domains.size())throw std::invalid_argument("Sample metadata size mismatch");
     for(const auto& p:xyz)finite_point(p);
@@ -61,7 +61,8 @@ std::vector<Point3> quadrature(const RotatedSupport& block) {
     std::vector<Point3> out;out.reserve(n);
     for(int k=0;k<block.discretization[2];++k)for(int j=0;j<block.discretization[1];++j)for(int i=0;i<block.discretization[0];++i){
         Point3 local{((i+.5)/block.discretization[0]-.5)*block.size[0],((j+.5)/block.discretization[1]-.5)*block.size[1],((k+.5)/block.discretization[2]-.5)*block.size[2]},p=block.center;
-        for(int a=0;a<3;++a)for(int b=0;b<3;++b)p[b]+=local[a]*block.axes[a][b];out.push_back(p);
+        for(int a=0;a<3;++a)for(int b=0;b<3;++b)p[b]+=local[a]*block.axes[a][b];
+        out.push_back(p);
     }return out;
 }
 }

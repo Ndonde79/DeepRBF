@@ -4,6 +4,7 @@
 // variograms, automatic variogram fitting, cross-validation.
 
 #include "deeprbf/gc_geostatistics.hpp"
+#include "deeprbf/gc_simulation.hpp"
 #include "deeprbf/kernels.hpp"
 #include "deeprbf/spatial_hash.hpp"
 #include "deeprbf/local_variogram.hpp"
@@ -43,7 +44,16 @@ template<class T> static std::map<Point3,T> conditioning_map(
 }
 
 constexpr double PI = 3.14159265358979323846;
-constexpr int MAX_LOCAL_NEIGHBORS = 32;
+constexpr int MAX_LOCAL_NEIGHBORS = 128;   // 4.0.1: was 32, silently clamped (48 requested -> 32 used)
+
+// 4.0.1: an unsupported neighbour request is an error before the run, never a silent clamp.
+static void check_neighbor_request(int max_neighbors, int min_neighbors, const char* fn) {
+    if (max_neighbors < 1 || max_neighbors > MAX_LOCAL_NEIGHBORS)
+        throw std::invalid_argument(std::string(fn) + ": max_neighbors must be in [1, " + std::to_string(MAX_LOCAL_NEIGHBORS) +
+                                    "], got " + std::to_string(max_neighbors));
+    if (min_neighbors < 1 || min_neighbors > max_neighbors)
+        throw std::invalid_argument(std::string(fn) + ": min_neighbors must be in [1, max_neighbors], got " + std::to_string(min_neighbors));
+}
 constexpr int MISSING_CATEGORY = -999;
 constexpr double REGULARIZATION = 1e-10;
 
@@ -71,51 +81,26 @@ double spherical_covariance(double h_scaled, double sill, double nugget) {
     return (sill - nugget) * corr;
 }
 
+// 4.0.1: one documented geological frame for every anisotropic estimator: GSLIB setrot (azimuth of the major axis
+// clockwise from north, dip of the major axis, rake/plunge about it), the frame of kriging_gslib / sgs_gslib and the
+// technical reference. 4.0.0 used azimuth counterclockwise from east here, so the same angles rotated continuity
+// by 90 degrees between the legacy and GSLIB estimators (system audit, 18 Dec 2026).
+static Point3 gslib_scaled(const Point3& d, double rmaj, double rmin, double rver, double az, double dip, double pl) {
+    const auto R = gslib_rotation(az, dip, pl, std::max(rmaj, 1e-9), std::max(rmin, 1e-9), std::max(rver, 1e-9));
+    return {R[0]*d[0]+R[1]*d[1]+R[2]*d[2], R[3]*d[0]+R[4]*d[1]+R[5]*d[2], R[6]*d[0]+R[7]*d[1]+R[8]*d[2]};
+}
+
 double anisotropic_scaled_distance(
     const Point3& a, const Point3& b,
     double range_major, double range_minor, double range_vertical,
     double azimuth_deg, double dip_deg, double plunge_deg
 ) {
-    double dx = a[0]-b[0], dy = a[1]-b[1], dz = a[2]-b[2];
-    double az = deg2rad(azimuth_deg), dip = deg2rad(dip_deg), pl = deg2rad(plunge_deg);
-    double caz = std::cos(az), saz = std::sin(az);
-    double x1 =  caz*dx + saz*dy;
-    double y1 = -saz*dx + caz*dy;
-    double z1 = dz;
-    double cdip = std::cos(dip), sdip = std::sin(dip);
-    double x2 = x1;
-    double y2 =  cdip*y1 + sdip*z1;
-    double z2 = -sdip*y1 + cdip*z1;
-    double cpl = std::cos(pl), spl = std::sin(pl);
-    double x3 =  cpl*x2 - spl*z2;
-    double y3 = y2;
-    double z3 =  spl*x2 + cpl*z2;
-    double r_maj = std::max(range_major, 1e-9);
-    double r_min = std::max(range_minor, 1e-9);
-    double r_ver = std::max(range_vertical, 1e-9);
-    return std::sqrt((x3/r_maj)*(x3/r_maj) + (y3/r_min)*(y3/r_min) + (z3/r_ver)*(z3/r_ver));
+    const Point3 v = gslib_scaled({a[0]-b[0], a[1]-b[1], a[2]-b[2]}, range_major, range_minor, range_vertical, azimuth_deg, dip_deg, plunge_deg);
+    return std::sqrt(v[0]*v[0] + v[1]*v[1] + v[2]*v[2]);
 }
 
 static Point3 transform_point_anisotropic(const Point3& p, const IndicatorVariogram& vg) {
-    double az = deg2rad(vg.azimuth_deg);
-    double dip = deg2rad(vg.dip_deg);
-    double pl = deg2rad(vg.plunge_deg);
-    double ca = std::cos(az), sa = std::sin(az);
-    double cd = std::cos(dip), sd = std::sin(dip);
-    double cp = std::cos(pl), sp = std::sin(pl);
-    double x1 =  ca * p[0] + sa * p[1];
-    double y1 = -sa * p[0] + ca * p[1];
-    double z1 = p[2];
-    double x2 = x1;
-    double y2 =  cd * y1 + sd * z1;
-    double z2 = -sd * y1 + cd * z1;
-    double x3 =  cp * x2 - sp * z2;
-    double y3 = y2;
-    double z3 =  sp * x2 + cp * z2;
-    double rx = std::max(vg.range_major, 1e-6);
-    double ry = std::max(vg.range_minor, 1e-6);
-    double rz = std::max(vg.range_vertical, 1e-6);
-    return {x3 / rx, y3 / ry, z3 / rz};
+    return gslib_scaled(p, vg.range_major, vg.range_minor, vg.range_vertical, vg.azimuth_deg, vg.dip_deg, vg.plunge_deg);
 }
 
 // =============================================================================
@@ -464,10 +449,10 @@ OKResult ordinary_kriging_with_range(
     out.estimate.assign(target_xyz.size(), std::numeric_limits<double>::quiet_NaN());
     out.variance.assign(target_xyz.size(), std::numeric_limits<double>::quiet_NaN());
     out.n_samples.assign(target_xyz.size(), 0);
+    out.n_available.assign(target_xyz.size(), 0);
     if (sample_xyz.empty() || target_xyz.empty()) return out;
 
-    max_neighbors = std::clamp(max_neighbors, 1, MAX_LOCAL_NEIGHBORS);
-    min_neighbors = std::max(min_neighbors, 1);
+    check_neighbor_request(max_neighbors, min_neighbors, "ordinary_kriging_with_range");
     double range = std::max(variogram_range, 1e-9);
 
     SpatialHash hash(std::max(search_radius / 4.0, 1.0));
@@ -478,8 +463,10 @@ OKResult ordinary_kriging_with_range(
 #pragma omp parallel for schedule(dynamic, 64)
 #endif
     for (std::int64_t i = 0; i < static_cast<std::int64_t>(target_xyz.size()); ++i) {
+        int n_within = 0;
         auto matches = hash.query(target_xyz[static_cast<std::size_t>(i)],
-                                  search_radius, max_neighbors);
+                                  search_radius, max_neighbors, &n_within);
+        out.n_available[static_cast<std::size_t>(i)] = n_within;
         if (static_cast<int>(matches.size()) < min_neighbors) continue;
 
         std::vector<Point3> cond_pts; cond_pts.reserve(matches.size());
@@ -527,10 +514,10 @@ OKResult ordinary_kriging_anisotropic(
     out.estimate.assign(target_xyz.size(), std::numeric_limits<double>::quiet_NaN());
     out.variance.assign(target_xyz.size(), std::numeric_limits<double>::quiet_NaN());
     out.n_samples.assign(target_xyz.size(), 0);
+    out.n_available.assign(target_xyz.size(), 0);
     if (sample_xyz.empty() || target_xyz.empty()) return out;
 
-    max_neighbors = std::clamp(max_neighbors, 1, MAX_LOCAL_NEIGHBORS);
-    min_neighbors = std::max(min_neighbors, 1);
+    check_neighbor_request(max_neighbors, min_neighbors, "ordinary_kriging_anisotropic");
 
     SpatialHash hash(std::max(search_radius / 4.0, 1.0));
     hash.build(sample_xyz, sample_values);
@@ -540,8 +527,13 @@ OKResult ordinary_kriging_anisotropic(
 #pragma omp parallel for schedule(dynamic, 64)
 #endif
     for (std::int64_t i = 0; i < static_cast<std::int64_t>(target_xyz.size()); ++i) {
-        auto matches = hash.query(target_xyz[static_cast<std::size_t>(i)],
-                                  search_radius, max_neighbors);
+        const Point3& tq = target_xyz[static_cast<std::size_t>(i)];
+        const std::function<double(const Point3&)> rank = [&](const Point3& p) {
+            return anisotropic_scaled_distance(p, tq, variogram.range_major, variogram.range_minor, variogram.range_vertical,
+                                               variogram.azimuth_deg, variogram.dip_deg, variogram.plunge_deg); };
+        int n_within = 0;
+        auto matches = hash.query(tq, search_radius, max_neighbors, &n_within, &rank);
+        out.n_available[static_cast<std::size_t>(i)] = n_within;
         if (static_cast<int>(matches.size()) < min_neighbors) continue;
 
         std::vector<Point3> cond_pts; cond_pts.reserve(matches.size());
@@ -684,10 +676,10 @@ OKResult ordinary_kriging_nested(
     out.estimate.assign(target_xyz.size(), std::numeric_limits<double>::quiet_NaN());
     out.variance.assign(target_xyz.size(), std::numeric_limits<double>::quiet_NaN());
     out.n_samples.assign(target_xyz.size(), 0);
+    out.n_available.assign(target_xyz.size(), 0);
     if (sample_xyz.empty() || target_xyz.empty()) return out;
 
-    max_neighbors = std::clamp(max_neighbors, 1, MAX_LOCAL_NEIGHBORS);
-    min_neighbors = std::max(min_neighbors, 1);
+    check_neighbor_request(max_neighbors, min_neighbors, "ordinary_kriging_nested");
 
     SpatialHash hash(std::max(search_radius / 4.0, 1.0));
     hash.build(sample_xyz, sample_values);
@@ -697,8 +689,10 @@ OKResult ordinary_kriging_nested(
 #pragma omp parallel for schedule(dynamic, 64)
 #endif
     for (std::int64_t i = 0; i < static_cast<std::int64_t>(target_xyz.size()); ++i) {
+        int n_within = 0;
         auto matches = hash.query(target_xyz[static_cast<std::size_t>(i)],
-                                  search_radius, max_neighbors);
+                                  search_radius, max_neighbors, &n_within);
+        out.n_available[static_cast<std::size_t>(i)] = n_within;
         if (static_cast<int>(matches.size()) < min_neighbors) continue;
 
         std::vector<Point3> cond_pts; cond_pts.reserve(matches.size());
@@ -752,8 +746,7 @@ IKResult indicator_kriging(
     out.n_samples.assign(out.n_targets, 0);
     if (sample_xyz.empty() || target_xyz.empty()) return out;
 
-    max_neighbors = std::clamp(max_neighbors, 1, MAX_LOCAL_NEIGHBORS);
-    min_neighbors = std::max(min_neighbors, 1);
+    check_neighbor_request(max_neighbors, min_neighbors, "indicator_kriging");
 
     std::vector<double> sample_vals_double;
     sample_vals_double.reserve(sample_categories.size());
@@ -847,8 +840,7 @@ IKResult indicator_kriging_anisotropic(
     out.n_samples.assign(out.n_targets, 0);
     if (sample_xyz.empty() || target_xyz.empty()) return out;
 
-    max_neighbors = std::clamp(max_neighbors, 1, MAX_LOCAL_NEIGHBORS);
-    min_neighbors = std::max(min_neighbors, 1);
+    check_neighbor_request(max_neighbors, min_neighbors, "indicator_kriging_anisotropic");
 
     std::vector<int> sample_cats_int(sample_categories.begin(), sample_categories.end());
     std::vector<double> sample_vals_double(sample_cats_int.begin(), sample_cats_int.end());
@@ -1504,8 +1496,7 @@ SGSResult run_sgs_with_range(
                            std::numeric_limits<double>::quiet_NaN());
     if (sample_xyz.empty() || target_xyz.empty() || n_realizations <= 0) return out;
 
-    max_neighbors = std::clamp(max_neighbors, 1, MAX_LOCAL_NEIGHBORS);
-    min_neighbors = std::max(min_neighbors, 1);
+    check_neighbor_request(max_neighbors, min_neighbors, "run_sgs_with_range");
     double range = std::max(variogram_range, 1e-9);
     double search = std::max(search_radius, 1e-9);
     double s = std::max(sill, 1e-12);
@@ -1674,8 +1665,7 @@ SISResult run_sis(
     out.simulations.assign(out.n_targets * out.n_realizations, MISSING_CATEGORY);
     if (sample_xyz.empty() || target_xyz.empty() || n_realizations <= 0) return out;
 
-    max_neighbors = std::clamp(max_neighbors, 1, MAX_LOCAL_NEIGHBORS);
-    min_neighbors = std::max(min_neighbors, 1);
+    check_neighbor_request(max_neighbors, min_neighbors, "run_sis");
 
     auto global_props = compute_global_category_proportions(sample_categories, categories);
 
@@ -1779,8 +1769,7 @@ SISResult run_sis_anisotropic(
     out.simulations.assign(out.n_targets * out.n_realizations, MISSING_CATEGORY);
     if (sample_xyz.empty() || target_xyz.empty() || n_realizations <= 0) return out;
 
-    max_neighbors = std::clamp(max_neighbors, 1, MAX_LOCAL_NEIGHBORS);
-    min_neighbors = std::max(min_neighbors, 1);
+    check_neighbor_request(max_neighbors, min_neighbors, "run_sis_anisotropic");
 
     std::vector<double> global_props(categories.size(), 0.0);
     for (size_t c = 0; c < categories.size(); ++c)

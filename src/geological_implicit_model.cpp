@@ -226,35 +226,36 @@ std::array<double, 3> NativeGeologicalImplicitModel::kernel_gradient(
     const double r = std::sqrt(r2);
     const double e = (epsilon_ > 0.0) ? epsilon_ : 1.0;
 
-    if (r <= 1.0e-14) return {0.0, 0.0, 0.0};
-
-    if (kernel_ == "gaussian") {
-        const double phi = std::exp(-(r / e) * (r / e));
-        const double coeff = -2.0 * phi / (e * e);
-        return {coeff * dx, coeff * dy, coeff * dz};
+    // 4.0.1: exact radial derivative for every kernel. 4.0.0 fell back to the derivative of r for spherical,
+    // exponential and generalised Cauchy, whose profiles decrease, so a requested positive slope produced a
+    // falling field (system audit, 18 Dec 2026). Kernels with a cusp at r = 0 (linear, spherical, exponential,
+    // generalised Cauchy with power < 2) have no gradient at their own centre: a gradient constraint there is
+    // rejected instead of silently given a zero row.
+    const bool cusp = kernel_ == "linear" || kernel_ == "spherical" || kernel_ == "exponential" ||
+                      (is_gen_cauchy_name(kernel_) && [&] { double a, pw; parse_gen_cauchy(kernel_, a, pw); return pw < 2.0; }());
+    if (r <= 1.0e-12 * std::max(1.0, e)) {
+        if (cusp) throw std::invalid_argument("gradient constraint at a centre: kernel '" + kernel_ +
+                                              "' is not differentiable at r = 0 (move the constraint off the data or use gaussian, "
+                                              "multiquadric, inverse_multiquadric, cubic or thin_plate)");
+        return {0.0, 0.0, 0.0};
     }
-    if (kernel_ == "multiquadric") {
-        const double denom = std::sqrt(r2 + e * e);
-        const double coeff = 1.0 / denom;
-        return {coeff * dx, coeff * dy, coeff * dz};
+    double dphi_dr;
+    if (kernel_ == "gaussian") dphi_dr = -2.0 * r / (e * e) * std::exp(-(r / e) * (r / e));
+    else if (kernel_ == "multiquadric") dphi_dr = r / std::sqrt(r2 + e * e);
+    else if (kernel_ == "inverse_multiquadric") dphi_dr = -r / std::pow(r2 + e * e, 1.5);
+    else if (kernel_ == "thin_plate" || kernel_ == "thin_plate_spline") {
+        const double re = r / e; dphi_dr = (2 * re * std::log(re + 1e-12) + re * re / (re + 1e-12)) / e;
     }
-    if (kernel_ == "inverse_multiquadric") {
-        const double denom = std::pow(r2 + e * e, 1.5);
-        const double coeff = -1.0 / denom;
-        return {coeff * dx, coeff * dy, coeff * dz};
+    else if (kernel_ == "biharmonic" || kernel_ == "cubic") dphi_dr = 3.0 * r2;
+    else if (kernel_ == "linear") dphi_dr = 1.0;
+    else if (kernel_ == "spherical") { const double q = r / e; dphi_dr = q < 1.0 ? (-1.5 + 1.5 * q * q) / e : 0.0; }
+    else if (kernel_ == "exponential") dphi_dr = -3.0 / e * std::exp(-3.0 * r / e);
+    else if (is_gen_cauchy_name(kernel_)) {
+        double a, pw; parse_gen_cauchy(kernel_, a, pw); const double b = gen_cauchy_scale(e, a, pw), u = std::pow(r / b, pw);
+        dphi_dr = -a * std::pow(r / b, pw - 1.0) / b * std::pow(1.0 + u, -a / pw - 1.0);
     }
-    if (kernel_ == "thin_plate" || kernel_ == "thin_plate_spline") {
-        const double re = r / e;
-        const double dphi_dr = (2*re*std::log(re+1e-12)+re*re/(re+1e-12))/e;
-        const double coeff = dphi_dr / r;
-        return {coeff * dx, coeff * dy, coeff * dz};
-    }
-    if (kernel_ == "biharmonic" || kernel_ == "cubic") {
-        const double coeff = 3.0 * r;
-        return {coeff * dx, coeff * dy, coeff * dz};
-    }
-
-    const double coeff = 1.0 / r;
+    else throw std::invalid_argument("no gradient for RBF kernel: " + kernel_);
+    const double coeff = dphi_dr / r;
     return {coeff * dx, coeff * dy, coeff * dz};
 }
 

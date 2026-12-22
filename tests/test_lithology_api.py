@@ -52,7 +52,7 @@ class LithologyAPI(unittest.TestCase):
         centers=corner+(np.array([[0,0,0],[1,2,3]])+.5)*cell@axes
         with tempfile.TemporaryDirectory() as directory:
             path=Path(directory)/'model.csv'
-            metadata=d.export_leapfrog_csv(path,centers,{'LITHOLOGY':['A','B']},block_size=cell,minimum_corner=corner,dimensions=[3,4,5],rotation=axes)
+            metadata=d.export_block_model_csv(path,centers,{'LITHOLOGY':['A','B']},block_size=cell,minimum_corner=corner,dimensions=[3,4,5],rotation=axes)
             output=pd.read_csv(path)
             np.testing.assert_allclose(output[['X','Y','Z']],centers,atol=1e-7)
             np.testing.assert_array_equal(output[['I','J','K']],[[0,0,0],[1,2,3]])

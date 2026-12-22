@@ -17,5 +17,8 @@ class Frame:
     def __init__(self, dip, dip_azimuth, pitch, ranges, origin):
         self.A = axes(dip, dip_azimuth, pitch); self.r = np.asarray(ranges, float); self.o = np.asarray(origin, float)
         if self.r.shape != (3,) or (self.r <= 0).any(): raise ValueError('ranges must be three positive lengths (max, int, min)')
+    def rotate(self, xyz):
+        """World XYZ -> (maximum, intermediate, minimum) axes in metres (4.1; same axes as __call__, unscaled)."""
+        return (np.asarray(xyz, float) - self.o) @ self.A.T
     def __call__(self, xyz):
         return ((np.asarray(xyz, float) - self.o) @ self.A.T) / self.r

@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include "deeprbf/core.hpp"
 #include <algorithm>
 #include <cmath>
@@ -45,13 +46,18 @@ public:
         for(size_t i=0;i<pts.size();++i){cell(pts[i]); if(!std::isfinite(vals[i])) throw std::invalid_argument("non-finite values");}
         clear();reserve(pts.size());for(size_t i=0;i<pts.size();++i)add(pts[i],vals[i]);
     }
-    std::vector<Neighbor> query(const Point3& target,double radius,int max_neighbors) const {
+    // n_within (optional): samples inside the search sphere before the max_neighbors cut (4.0.1, so callers can
+    // report requested / available / used). rank (optional): ordering metric, e.g. the anisotropic covariance
+    // distance, applied inside the Euclidean search sphere (4.0.1; 4.0.0 shortlisted anisotropic searches by
+    // Euclidean distance). The returned distance is the ranking value.
+    std::vector<Neighbor> query(const Point3& target,double radius,int max_neighbors,int* n_within=nullptr,
+                                const std::function<double(const Point3&)>* rank=nullptr) const {
         auto c=cell(target);
         if(!std::isfinite(radius)||radius<0||max_neighbors<=0) throw std::invalid_argument("invalid neighbor search parameters");
-        using Pair=std::pair<double,int>; std::priority_queue<Pair> heap;
+        using Pair=std::pair<double,int>; std::priority_queue<Pair> heap; int within=0;
         auto consider=[&](int i) {
             const auto& p=points[i]; double d=std::hypot(target[0]-p[0],target[1]-p[1],target[2]-p[2]);
-            if(d<=radius) { Pair value{d,i}; if(heap.size()<static_cast<size_t>(max_neighbors))heap.push(value);
+            if(d<=radius) { ++within; if(rank) d=(*rank)(p); Pair value{d,i}; if(heap.size()<static_cast<size_t>(max_neighbors))heap.push(value);
                 else if(value<heap.top()){heap.pop();heap.push(value);} }
         };
         double nr=std::ceil(radius/cell_size);
@@ -64,6 +70,7 @@ public:
                 auto it=buckets.find(Cell{c[0]+dx,c[1]+dy,c[2]+dz}); if(it!=buckets.end()) for(int i:it->second)consider(i);
             }
         }
+        if(n_within)*n_within=within;
         std::vector<Neighbor> out;while(!heap.empty()){out.push_back({heap.top().second,heap.top().first});heap.pop();}
         std::reverse(out.begin(),out.end());return out;
     }

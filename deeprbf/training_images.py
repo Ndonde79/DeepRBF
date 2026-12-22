@@ -40,5 +40,6 @@ class SNESIMAtlasSimulator(SNESIMMineralSimulator):
         self.training_images=tuple(t.astype(np.int64,copy=True) for t in tiles)
         super().__init__(tiles[0],config,categories)
 
-    def _make_pattern_database(self,offsets):
-        return PatternAtlasDatabase(self.training_images,self.categories,offsets)
+    def _make_pattern_database(self,offsets,transform=None):
+        tiles=self.training_images if transform is None else tuple(transform(t) for t in self.training_images)
+        return PatternAtlasDatabase(tiles,self.categories,offsets)

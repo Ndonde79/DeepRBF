@@ -19,7 +19,10 @@ def configure():
     os.environ['PATH']=os.pathsep.join(existing+[os.environ.get('PATH','')])
     for directory in existing:
         _handles.append(os.add_dll_directory(directory))
-    os.environ.setdefault('OMP_NUM_THREADS','2')
+    # 4.1: all physical cores by default (was a fixed 2); DEEPRBF_THREADS overrides, a set OMP_NUM_THREADS is kept.
+    from .threads import default_threads
+    os.environ.setdefault('OMP_NUM_THREADS',str(default_threads()))
     os.environ.setdefault('MKL_NUM_THREADS','1')
+    os.environ.setdefault('MKL_THREADING_LAYER','SEQUENTIAL')  # no MKL dependency on libiomp5md (see mkl_solver.cpp)
 
 configure()

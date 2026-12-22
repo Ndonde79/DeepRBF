@@ -1,6 +1,239 @@
 # Changelog
 
-## 3.5.1 — 2026-11-23
+## 4.1.0
+
+Engine and workflow extensions (19 Dec 2026; developed as 4.0.3-4.0.5, none of which was released). Every item has its own tests (`tests/test_*_405.py`); results of
+earlier versions are unchanged except where a fix is listed.
+
+### Public release (22 Dec 2026)
+- The block-model CSV export in `deeprbf.io` is renamed `export_block_model_csv` (same arguments and output: block-model CSV,
+  `.csv.txt` import note and `.grid.json` geometry file).
+- Thalanga results are attributed to their public source, GSQ dataset DS100103 (CC BY 4.0); no Thalanga data is
+  distributed. `examples/uncertainty/quickstart_synthetic.py` (no input files) is the default quickstart.
+- Build and release scripts read their locations from settings (`DEEPRBF_PYTHON`, `DEEPRBF_BUILD_ROOT`,
+  `DEEPRBF_SCALFMM_ROOT`) instead of fixed paths.
+
+### Core engine
+- **Threads.** Since 3.5.1 the Windows runtime pinned OpenMP to 2 threads whatever the machine had. The default is now
+  the number of physical cores; `DEEPRBF_THREADS` overrides it and an `OMP_NUM_THREADS` already set is respected.
+  `deeprbf.runtime_info()` reports threads, cores and backends and warns when fewer threads than cores are in use;
+  `deeprbf.set_threads()` changes the count. Results are identical at 1 and at 4 threads (checksum of a fixed solve);
+  evaluation ran 3.7 times faster at 4 threads on the test machine. The acceptance record now holds a timed benchmark
+  at 1 thread and at all cores, and the acceptance tests run on all cores.
+- **H-matrix memory budget.** The low-rank far field of the iterative solver had no memory limit (about 1 GB at
+  25,000 drillhole points and rising). `set_hmatrix_lowrank_memory_mb` (default 4096 MB) stops the build when the
+  budget is exceeded and the solve uses the exact matrix-free product instead (O(n) memory), with the same answer;
+  `iterative_info()` reports `hmatrix_budget_fallback`.
+- **Kernel catalogue** (`deeprbf.kernels`): one description per kernel (formula, definiteness, minimum drift,
+  regularisation sign, meaning of epsilon), values from the native closed forms, practical ranges, and kernel
+  comparisons computed by the engine (`compare`, `best_match`).
+- **Multiple right-hand sides.** `NativeExactRBFImplicitModel.fit_predict_multi`: one dense factorisation solved for
+  K right-hand sides (used by the multi-domain model).
+
+### Workflow
+- **Trend-line frame** (`workflow.trend_frame.TrendFrame`, settings `trend.line`): anisotropy measured along and
+  across a digitised trend line, so a bent body (arch, fold hinge) is not joined through the core of the bend. On a
+  real arch-shaped copper dataset the settings-file workflow reproduced a separately built shell exactly
+  (same volume, bodies, recall and precision).
+- **Smooth limits** (`surface.topography_ramp`, `surface.distance_limit`): the field is capped at
+  iso - excess / ramp past the topography or past an extrapolation distance in the model frame, so shells meet these
+  limits without stepped faces. `surface.write_unlimited` also writes the shell without the distance limit.
+- **No-data intervals** (`drillholes.no_data`): listed intervals are blanked before compositing, so they count
+  neither as ore nor as waste.
+- **Geometry checks with every shell** (`deeprbf.geometry`, report key `geometry`): true widths of intercepts along
+  the contact normal (from the field gradients at the two contacts of each intercept; optional width along a fixed
+  axis), volumes with the boundary moved by fixed distances (default +/-1 and +/-2 m; the zero contour of
+  (f - iso) + d |grad f|, so 0 m is the shell itself), and contact support computed
+  locally (codes from the other holes only, capped at about two hole spacings). On a 10 m-thick planar lode: median
+  true width 9.95 m, horizontal width 14.15 m (true 14.14 m), +/-1 m changes the volume by about +/-10.6 %.
+- **Multi-domain model** (`workflow.domains`): one indicator field per logged domain from one factorisation; the
+  domain at a node is the largest field; wireframes share their contacts (no gaps, no overlaps) and the block model
+  is derived from the same surfaces (sub-block fractions).
+- **Contouring.** Surfaces of bodies that reach the edge of the grid now close on the grid faces instead of half a
+  cell beyond them (volumes of such bodies were slightly too large).
+
+### Data
+- **Datamine `.dm`** (`deeprbf.datamine`): extended-precision tables read directly (drillhole tables, points,
+  wireframe pairs), including headers that run over several pages and files larger than memory (memory-mapped,
+  chunked, column selection). **Fixed:** pages hold floor(511 / record words) records; the earlier reader took
+  512 / record words and added one empty record per page when the record length divided 512 (a topography point
+  file gained 112 points at the origin). Single-precision files are detected and refused (layout not verified).
+- `workflow.drillholes.composites_from_tables`: collar, survey and interval tables (CSV, Excel or `.dm`) to
+  desurveyed composites in one call.
+
+### Estimation
+- **Regression kriging and kriging with external drift** (`deeprbf.estimation`): covariate trends, moving
+  neighbourhood; GLS regression kriging equals kriging with external drift (to 1e-14 in the tests).
+- **Empirical Bayes kriging**: local subsets, spectra of re-estimated semivariograms, mixture prediction, variance and
+  quantiles (log transform optional).
+- **Bayesian maximum entropy**: hard data plus interval or Gaussian soft data under a Gaussian prior (Gibbs sampling
+  of the interval values); matches the analytic truncated-normal mean.
+
+### Benchmarking and release
+- **Synthetic truth benchmark** (`deeprbf.truth`): a deposit known everywhere, built inside a shell (trend plus
+  residual structures in the model frame, target mean and CV), drilled at real sample intervals with assay noise,
+  and scores between holes (all blocks and blocks far from samples) with global-mean, inverse-distance and quantile
+  forest baselines. Results are synthetic by construction.
+- **Release package** (`scripts/make_release.py`, `scripts/MAKE_RELEASE.cmd`): checks versions, a clean tree, the
+  acceptance record of the commit and the client-name guard, then writes the source zip, wheel, manuals, checksums
+  and a manifest to a local folder. It publishes nothing.
+- The acceptance script reads the expected version from `pyproject.toml` (the 4.0.2 run failed only on a check
+  still expecting 4.0.1).
+
+## 4.0.2
+
+From the internal check of 4.0.1 on the Thalanga massive-sulphide lenses (19 Dec 2026). The rerun of the Thalanga
+geometry study reproduced every engine result of 3.5.0; these changes concern the uncertainty layer only.
+
+- **`slope_contacts` on discontinuous bodies.** On thin, patchy lenses coded as a capped signed distance, most of the
+  calibration error is presence/absence, not position, and the slope over-states the spread (Thalanga FarEast:
+  b = 249 against 18 from `slope_loho`; realisation volumes 0.44–4.69 Mm³ P10–P90 around a 0.16 Mm³ shell). New
+  `uncertainty.contact_support` reports the share of withheld contacts the neighbouring holes do not predict
+  (0 % on SYN-LODE, 32 % on Thalanga FarEast); `slope_contacts(check=True)` warns above 10 % (`max_unsupported`).
+  The returned slope is unchanged; `check=False` skips the extra solves.
+- **Text hole IDs.** `loho`, `tune_nugget`, `slope_loho`, `slope_contacts` and `contact_support` accept text hole IDs
+  (e.g. `TH046`); 4.0.1 raised `ValueError: invalid literal for int()`. Integer IDs behave exactly as before; `loho`
+  returns residuals keyed by the IDs as given.
+- **Sign convention stated.** `realisations` and `interpolate` document that `f` is negative inside and that
+  `p_inside` is the share of realisations with a negative field; the user guide notes that data coded positive
+  inside give the probability of being outside.
+- Tests: `tests/uncertainty/test_slope_checks_402.py`.
+
+## 4.0.1
+
+Corrections from the 4.0.0 technical review and system audit (18 Dec 2026) and an MPS (SNESIM) check. Each fix has
+a regression test (files `tests/**/*_401.py`, `tests/test_mesh_containment.py`, and additions to existing tests);
+the dense, iterative and kriging solvers that passed the audit's direct controls are unchanged.
+
+### Fixed: results that could pass review while wrong
+
+- **Failed solves (uncertainty engine).** Collocated data with `tau = 0`, coplanar data and non-finite inputs raise
+  before any factorisation; every solve is checked (finite, relative residual ≤ 1e-6); a non-finite field
+  invalidates the run. 4.0.0 turned a singular solve into zero probability and zero tonnes. New
+  `uncertainty.resolve_collocated` (reject / support / mean) and `v4.validate_conditioning`.
+- **Query grid changed the simulated model.** The spectral range comes from the data extent or an explicit
+  `spectral_range` (returned, to reuse across tiles); every draw is keyed by (seed, realisation, stream, node ID) with
+  optional stable `node_ids`. Adding a node at (1000, 1000, 1000) no longer moves any original P(inside)
+  (4.0.0: 66.5 % → 84.1 %). C++ and the Python reference now give the same draws, on every compiler.
+- **Exact contacts.** With `tau = 0`, nodes on data take the datum; nodes on zero contacts follow `boundary_inside`
+  (default inside); `hard_nodes` and `contact_nodes` are reported.
+- **Block identity in the grade export.** Estimates are joined to blocks by `block_id`; unkeyed, missing, duplicate
+  or stale results are refused; `bind_result` binds a result to rule, validation ledger and block table; a manifest
+  of hashes is written beside the CSV. 4.0.0 accepted a reversed block table (2.333 → 1.667 g/t, both releasable).
+- **Point-in-solid containment.** `mesh.inside` counts each crossing once (exact shared-edge/vertex rule), so flags
+  do not depend on mesh orientation; `return_boundary=True` gives an explicit boundary class. On an exported
+  Kilamongo envelope solid, 963 of 18,314 composites changed (4,977 → 4,710, equal to a three-rotation consensus).
+  The commercial reference solid used in the Kilamongo and software papers is unchanged (4,381).
+
+### Fixed: numerics and conventions
+
+- **SNESIM.** Rotation, affinity and their maps now transform the training image (nearest-neighbour), so features
+  rotate and stretch (4.0.0 changed only the template shape). Hard data off a coarse lattice are relocated to it for
+  that grid (both backends; agreement beside odd-column data 0.65 → 0.93). Soft data use the target as marginal
+  (soft = target now changes nothing). Seeds use `SeedSequence(seed, spawn_key=(r,))` (4.0.0: seed + 104729 r
+  collided). Native draws no longer use implementation-defined `std::` distributions.
+- **Weighted trend:** linear and multiquadric take −ν on the diagonal, as the exact path (unit weights now equal the
+  exact fit; 4.0.0 differed by 0.30 and 5.9).
+- **Gradient constraints:** exact radial derivatives for all kernels; kernels with a cusp at r = 0 (linear,
+  spherical, exponential, generalised Cauchy with power < 2, including the default) are rejected for gradient
+  constraints (4.0.0 reversed requested slopes for three of them).
+- **Kriging and simulation:** neighbour caps are 128 everywhere and a larger request raises (4.0.0 clamped legacy
+  point kriging to 32, block kriging to 64, indicator cokriging to 64, GSLIB to 128, silently); OK and block kriging
+  return `n_available`; legacy anisotropic estimators use the documented GSLIB frame and rank neighbours by covariance
+  distance; normal-score SGS conditions on the model scale (4.0.0 at sill 4: 8.45 beside a datum of 10);
+  `kriging_gslib`, `sgs_gslib`, `sis_gslib` reject exact duplicate locations.
+- **Lodes:** unsampled ground is kept apart from logged waste and is bridged only up to `max_unknown` (default 0);
+  `max_internal_waste` default 10 → 3 m; `max_cumulative_waste`; intercepts report `WASTE_LENGTH`, `UNKNOWN_LENGTH`.
+- **Blind validation:** check holes are out of the warp tuning system; the shell workflow calibrates the contact
+  shift on the selected method refitted per fold and reports out-of-fold coverage.
+- **Decision layer:** oxide routing needs a site rule (`oxide_rule`), probabilities outside [0, 1] raise;
+  `excavation_fraction(..., ambiguous=)` reports ambiguous volume; isotonic calibration pools ties; the octree
+  evaluates clipped cells and takes a `lipschitz` bound; the 4.0 bindings validate shapes, spacing, indices and
+  callback lengths.
+
+### New
+
+- `deeprbf.workflow.blocks`: explicit discretisation, ordinary block kriging (GSLIB frame), block fractions inside a
+  solid. The worked example `docs/examples/krige_inside_shell.py` now selects samples by domain, resolves shared
+  locations, estimates blocks on block support and weights tonnes by the share inside the solid.
+
+### Packaging and release
+
+- `include/deeprbf4` is installed; the source distribution carries `tests/assertions_on.h`; CTest runs from an
+  unpacked sdist. The engine bridge test is registered (`deeprbf4_engine_bridge`, large case labelled `large`). The
+  acceptance script runs CTest as well as pytest and writes `ACCEPTANCE_RECORD.json` (versions, backends, commit,
+  counts, skipped tests with reasons). CI installs scikit-image so the shell tests run.
+
+### Behaviour changes to check before re-running a study
+
+Same seed, different realisations: uncertainty realisations (keyed draws, data-only spectral range) and native
+SNESIM. Legacy anisotropic estimators (`IndicatorVariogram`, `anisotropic_scaled_distance`, IK, SIS, cokriging) now
+read azimuth clockwise from north. Errors where 4.0.0 continued: neighbour requests above 128, duplicate locations in
+GSLIB estimators and exact (`tau = 0`) realisations, unkeyed grade exports, gradient constraints with cusp kernels.
+Oxide is no longer routed to NAG without `oxide_rule`. Lode intercepts no longer bridge unsampled ground.
+
+## 4.0.0
+
+One package, one build, one version. Everything below is always compiled and tested on Windows and Linux,
+Python 3.11, 3.12 and 3.13.
+
+### New
+
+- **`deeprbf.uncertainty`**: the public API for geometry uncertainty (below), each function documented, with typed
+  stubs. `deeprbf_recovered.v4` remains the compiled layer.
+- **`interpolate`** (native): the deterministic implicit field. `realisations(...)["mean_field"]` is an average of
+  simulated fields and is not the interpolant with few realisations; the docs say so.
+- **`deeprbf.evaluate`**: `Anisotropy` (strike, dip, plunge, range ratios) and `evaluate_tiled` (tiles with a data
+  margin and point caps; equals the global solve when one tile covers the model).
+- **`deeprbf.lodes`**: lode modelling. Sample types (drillhole, channel, blast hole; only drillholes define geometry by
+  default), intercepts with internal-waste merge, linking in a vein frame with one intercept per hole per lode and a
+  plane-consistency rule that stops chaining, frame comparison, one field per lode with pinch-out, and one categorical
+  model through `uncertainty.categorical`.
+- Uncertainty methods (from 4.0.0-alpha):
+  - **Withheld-hole statistics:** Rippa leave-one-out (exact, and distance-coloured probing for large n), exact
+    block leave-one-hole-out solving only the needed columns.
+  - **Amplitude of the uncertainty:** `slope_contacts` (default for contact data; calibrated on contacts at withheld
+    holes), `slope_loho` (indicator data), REML. On SYN-LODE, confidently wrong points 2.0 % (REML) → 0.36 %.
+  - **Conditional realisations:** spectral simulation of the linear generalised covariance, conditioning by kriging
+    with the factorisation reused (Eigen LU up to 8,000 points, the engine's iterative path above), `target_nugget`
+    (fixes overconfident P(inside) when the nugget is large; Kilamongo), masks and tonnes per realisation.
+  - **Learned diffeomorphic warp** with acceptance rules (check holes, Jacobian bounds) and a subsampled objective
+    for large n.
+  - **Decision layer:** drill targeting by cross-fitted value of information, isotonic recalibration of
+    probabilities, precedence categorical model, fault blocks (experimental), octree evaluation.
+  - Engine bridge: `EngineSaddle`, `EngineRefitSolver`, `EigenFactorSolver`, `choose_solver`.
+  - Validation on Kilamongo South, SYN-LODE and Thalanga (GSQ DS100103, CC BY 4.0): `examples/uncertainty` and the Technical Reference,
+    chapter "Geometry uncertainty".
+
+### Changed
+
+- The 4.0 code is always built: `DEEPRBF_ENABLE_V4` is gone. Headers only in `include/deeprbf4/`.
+- `deeprbf4/` dissolved: reference implementations in `deeprbf/uncertainty/`, tests in `tests/uncertainty/` (pytest,
+  plus a ctest of the header-only core), studies in `examples/uncertainty/`, design notes in `docs/`.
+- Python 3.11–3.13 (the CMake `EXACT 3.11` restriction is removed); full package metadata; extras `[workflow]`,
+  `[pit]`, `[svgp]`, `[all]`; `deeprbf.pit` imports shapely only when used.
+- Legacy turning bands moved to `deeprbf/_legacy/`; the `python/` folder and the SNESIM shim are removed.
+- No compiler warnings in DeepRBF's own sources (GCC `-Wall -Wextra`); Eigen is a system include.
+- CI: Linux and Windows × Python 3.11, 3.12, 3.13; wheels for each.
+- Wheels: the engine inside the wheel is built as Release on Linux too (`setup.py` now passes
+  `CMAKE_BUILD_TYPE=Release`; earlier Linux wheels were unoptimised).
+
+### Fixes carried from 3.5.2
+
+- **MKL builds:** the dense solver now selects MKL's sequential threading layer before its first call, so MKL never
+  loads `libiomp5md.dll`. With current oneAPI MKL beside Conda NumPy/SciPy or PyTorch, the Intel threading layer could
+  end the process with Windows exception 0xc06d007f. MKL already ran single-threaded (`MKL_NUM_THREADS=1`), so speed
+  is unchanged; an explicit `MKL_THREADING_LAYER` is respected.
+- **Tests:** `test_runtime_bootstrap` accepts `mkl_rt.3.dll` from the oneAPI folder that `scripts/runtime_bootstrap.py`
+  adds; `scripts/runtime_bootstrap.py` now ships with the source tree.
+- **Acceptance:** `scripts/RUN_ENGINE_ACCEPTANCE.ps1` builds out of tree and pins `DEEPRBF_MODULE_DIR` to the module
+  just built (an unset value made 16 test files load whatever engine sat in the working folder).
+- **CI:** GitHub Actions (`.github/workflows/ci.yml`) builds and tests on Windows and Linux for every push and pull
+  request, and on `v*` tags builds wheels, a source archive and `SHA256SUMS` for a GitHub release. Verified locally
+  on Linux (GCC, Eigen 3.4, Python 3.11): ctest 3/3, 282 Python tests passed (3 Windows-only skipped), 4.0 tests pass,
+  wheel builds and imports.
+
+## 3.5.1 — unreleased
 
 Iterative fits that stalled in 3.5.0 now converge: cubic, multiquadric and Gaussian kernels on drillhole data.
 
@@ -8,31 +241,28 @@ Iterative fits that stalled in 3.5.0 now converge: cubic, multiquadric and Gauss
   correction, local blocks on the updated residual, then a second coarse correction (two extra products per
   iteration). With the 3.5.0 forms the coarse and local solutions of the same residual partly cancel for kernels
   that grow with distance or are nearly flat over a few hole spacings, and GMRES stalled. Drillhole-like data (holes
-  25 m apart, 2 m samples), 24-thread Windows workstation:
+  25 m apart, 2 m samples), two cores:
 
-  | kernel, solver, centres | 3.5.0 | 3.5.1 |
+  | kernel, solver | 3.5.0 form | symmetric |
   |---|---|---|
-  | cubic, exact product, 4,000 | 3.7 s | 2.0 s |
-  | cubic, H-matrix, 10,000 | no convergence (190 s) | 7.8 s |
-  | cubic, H-matrix, 20,000 | – | 14.7 s |
-  | multiquadric, exact product, 4,000 | no convergence (46 s) | 13.1 s |
-  | Gaussian (ε = 50 m), exact product, 3,000 | no convergence (25 s) | 58 s |
+  | cubic, 4,000, exact product | 23.6 s (745 products) | 5.8 s (179) |
+  | cubic, 10,000, exact product | no convergence (residual 2.1 after 600 iterations) | converges |
+  | cubic, 10,000, H-matrix | no convergence (133 s) | 18.8 s |
+  | multiquadric, 4,000, exact product | no convergence (289 s) | 62 s |
+  | Gaussian, ε = 50 m, 3,000 | stalls at 12 % of the initial residual | 5×10⁻⁵ after 3,000 iterations |
 
-  3.5.1 predictions agree with the dense solve to 1e-5 of their range. On the 3-D Franke function with 8,000
-  uniform points (benchmark B1), the cubic kernel now fits in 3.5 s (0.024 % relative RMSE; it did not converge
-  in 3.3.3–3.5.0).
+  For the other kernels (linear, thin plate, exponential, generalised Cauchy) the 3.5.0 forms are 10–40 % faster,
+  so they are kept.
 - `set_preconditioner_form(form)` / `preconditioner_form()`: `"auto"` (default: symmetric for cubic, Gaussian,
   multiquadric and inverse multiquadric, the 3.5.0 form otherwise), `"symmetric"`, `"hybrid"`, `"additive"`
-  (`"additive"` reproduces 3.5.0). The backend name ends in `_symmetric` when the symmetric form is used;
-  `iterative_info()` adds `preconditioner_symmetric`.
-- Unchanged: linear, thin-plate, exponential, generalised Cauchy and spherical fits give the same predictions as
-  3.5.0 (the 3.5.0 forms are 10–40 % faster for these kernels, so they are kept); the Kilamongo signed-distance shell
-  is unchanged (775,693 m³).
-- Tests: `tests/test_preconditioner_form.py` (284 tests pass).
-- Known limitation: near-flat multiquadric and Gaussian shapes on uniformly scattered points remain too
-  ill-conditioned for the iterative path (Franke function, 8,000 points: GMRES stops at the iteration limit with
-  residuals of 3.5 % and 6.8 %). Use the dense solver within its limits (raise `set_dense_memory_limit_mb`), a
-  compactly supported kernel, or `fit_with_reduction`.
+  (`"additive"` reproduces 3.5.0: additive with the exact product, hybrid with the H-matrix). The backend name ends
+  in `_symmetric` when the symmetric form is used; `iterative_info()` adds `preconditioner_symmetric`. The H-matrix
+  fallback solve keeps the symmetric form.
+- Results for linear, thin-plate, exponential, generalised Cauchy and spherical fits are unchanged.
+- Tests: `tests/test_preconditioner_form.py`.
+- Known limitation, narrowed: wide Gaussian shapes are ill-conditioned in any solver (condition number ~10⁹ at
+  ν = 10⁻⁶); the iterative fit now gets within a factor of 1–2 of the tolerance there but may still stop at the
+  iteration limit. Use the dense solver within its limits or a compactly supported kernel.
 
 ## 3.5.0 — 15 November 2026
 

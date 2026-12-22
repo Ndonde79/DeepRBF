@@ -41,10 +41,37 @@ HMatrix::HMatrix(const std::vector<Point3>& points, const std::string& kernel, d
     // Far field: ACA per block, in parallel.
     far_.resize(far.size());
     for (std::size_t b = 0; b < far.size(); ++b) { far_[b].t = far[b].first; far_[b].s = far[b].second; }
+    // 4.1: the far field has a memory budget. Once the stored low-rank factors exceed it the remaining blocks are
+    // skipped and the H-matrix is flagged unusable (stats().lowrank_budget_exceeded); the solver then uses the exact
+    // matrix-free product, whose memory is O(n).
+    const double lr_budget_doubles = opt_.lowrank_memory_mb * 1048576.0 / 8.0;
+    double lr_used = 0.0; bool over = false;
+    // OpenMP 2.0 (MSVC): critical sections, not atomic read/capture.
 #if defined(_OPENMP)
 #pragma omp parallel for schedule(dynamic, 1)
 #endif
-    for (int b = 0; b < static_cast<int>(far_.size()); ++b) aca(far_[static_cast<std::size_t>(b)]);
+    for (int b = 0; b < static_cast<int>(far_.size()); ++b) {
+        bool skip = false;
+#if defined(_OPENMP)
+#pragma omp critical(deeprbf_hmatrix_budget)
+#endif
+        { skip = over; }
+        if (skip) continue;
+        LowRank& blk = far_[static_cast<std::size_t>(b)];
+        aca(blk);
+        const double used = static_cast<double>(blk.U.size() + blk.V.size());
+#if defined(_OPENMP)
+#pragma omp critical(deeprbf_hmatrix_budget)
+#endif
+        { lr_used += used; if (lr_used > lr_budget_doubles) over = true; }
+    }
+    if (over) {
+        stats_.lowrank_budget_exceeded = true; stats_.n = n;
+        stats_.lowrank_mb = lr_used * 8.0 / 1048576.0;
+        far_.clear(); far_.shrink_to_fit(); near_.clear();
+        stats_.build_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        return;
+    }
 
     // Near field: stored if it fits in the budget.
     double near_entries = 0.0;
