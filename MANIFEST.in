@@ -1,7 +1,8 @@
 include CMakeLists.txt
+recursive-include docs *.md *.py
 recursive-include include *.hpp *.h
 recursive-include src *.cpp
-recursive-include tests *.cpp *.py *.txt *.csv
-recursive-include python *.py
+recursive-include tests *.cpp *.h *.hpp *.py *.txt *.csv
+recursive-include deeprbf *.pyi py.typed
 
-include LICENSE README.md CHANGELOG.md deeprbf_core.py
+include LICENSE README.md CHANGELOG.md CITATION.cff deeprbf_core.py

@@ -27,21 +27,43 @@ from __future__ import annotations
 import json, os, sys, time, numpy as np, pandas as pd
 from . import drillholes as dh, mesh as ms, surfaces as sf, distance as dist, contacts as ct
 from .anisotropy import Frame
+from .trend_frame import TrendFrame
 import deeprbf_recovered as native
 
 def _p(base, path): return None if path in (None, '') else (path if os.path.isabs(path) else os.path.join(base, path))
 
 def prepare(cfg, base='.'):
-    d = cfg['drillholes']; col, sur, itv = dh.load_tables(_p(base, d['collar']), _p(base, d['survey']), _p(base, d['intervals']), d['value'], d.get('columns'))
-    if not d.get('dip_positive_down', True): sur = sur.assign(dip=-sur.dip)
-    comp = dh.composite(itv, d.get('composite_length', 1.0), d.get('min_fraction', 0.5)); comp, skipped = dh.desurvey(col, sur, comp)
-    return comp, dict(holes=int(comp.hole.nunique()), composites=int(len(comp)), holes_skipped_no_collar_or_survey=skipped, survey_dips_clipped_to_90=getattr(dh.desurvey, 'dips_clipped', 0),
-                      composite_length=d.get('composite_length', 1.0), metres=float(itv.eval('to - `from`').clip(lower=0).sum()))
+    d = cfg['drillholes']
+    return dh.composites_from_tables(_p(base, d['collar']), _p(base, d['survey']), _p(base, d['intervals']), d['value'], d.get('columns'),
+                                     dip_positive_down=d.get('dip_positive_down', True), composite_length=d.get('composite_length', 1.0),
+                                     min_fraction=d.get('min_fraction', 0.5), no_data=d.get('no_data'), base=base)
+
+def flag_no_data(itv, spec, base='.'):
+    """4.1: intervals treated as no data (value blanked before compositing, so they neither count as ore nor as
+    waste), e.g. long mixed intervals that should not steer the shell. spec: {"intervals": "file.csv" or
+    [[hole, from, to], ...], "min_overlap": 0.5}; a file needs columns hole, from, to. An assay interval is blanked
+    when at least min_overlap of its length lies inside a listed interval."""
+    if not spec: return itv, {}
+    L = spec.get('intervals', [])
+    if isinstance(L, str):
+        t = pd.read_csv(_p(base, L)); t.columns = [c.strip().lower() for c in t.columns]
+        L = t[['hole', 'from', 'to']].values.tolist()
+    mo = float(spec.get('min_overlap', 0.5)); itv = itv.copy(); hit = np.zeros(len(itv), bool)
+    a, b = itv['from'].to_numpy(float), itv['to'].to_numpy(float); h = itv['hole'].astype(str).to_numpy(); ln = np.maximum(b - a, 1e-12)
+    for hole, f0, t0 in L:
+        ov = np.clip(np.minimum(b, float(t0)) - np.maximum(a, float(f0)), 0, None)
+        hit |= (h == str(hole)) & (ov >= mo * ln)
+    itv.loc[hit, 'value'] = np.nan
+    return itv, dict(no_data_intervals_listed=len(L), no_data_assay_intervals=int(hit.sum()), no_data_metres=float((b - a)[hit].sum()))
 
 class IndicatorModel:
     def __init__(self, cfg, origin):
         t, k = cfg['trend'], cfg['interpolant']; f = k.get('range_factor', 1.0)
-        self.frame = Frame(t['dip'], t['dip_azimuth'], t.get('pitch', 90.0), np.asarray(t['ranges'], float) * f, origin)
+        if t.get('line'):                                                    # 4.1: unfold along a digitised trend line
+            ln = t['line']; self.frame = TrendFrame(ln['points'], np.asarray(t['ranges'], float) * f, ln.get('plane', 'xz'),
+                                                     ln.get('smooth', 40.0), ln.get('step', 1.0), origin)
+        else:
+            self.frame = Frame(t['dip'], t['dip_azimuth'], t.get('pitch', 90.0), np.asarray(t['ranges'], float) * f, origin)
         sill, nug = float(k.get('sill', 1.0)), float(k.get('nugget', 0.0))
         if not 0 <= nug < sill: raise ValueError('need 0 <= nugget < sill')
         self.kernel, self.reg, self.drift = k.get('kernel', 'spherical'), nug / (sill - nug), k.get('drift', 'none')
@@ -90,18 +112,28 @@ def run(cfg, base='.'):
         if topo is not None: hi[2] = max(hi[2], float(topo[:, 2].max()))
     if sign < 0: iso = 0.0                                                         # distance-type fields: boundary at 0, field = -prediction
     pred, ax = ms.evaluate(model.predict, lo, hi, h, slab=max(1, int(400000 // (len(ms.grid_axes(lo, hi, h)[1]) * len(ms.grid_axes(lo, hi, h)[2])))))
+    tramp, dl = s.get('topography_ramp'), s.get('distance_limit')               # 4.1: smooth limits
+    def limits(g):
+        if topo is not None:
+            g = ms.soft_topography(g, ax, topo, iso, float(tramp)) if tramp else ms.clip_topography(g, ax, topo, iso)
+        if dl:
+            src = X[ore] if dl.get('data', 'ore') == 'ore' else X
+            g = ms.soft_distance_limit(g, ax, model.frame.rotate, src, dl['lengths'], iso, float(dl.get('ramp', 20.0)))
+        return g
     def shell_from(shift):
-        g = sign * pred + shift
-        if topo is not None: g = ms.clip_topography(g, ax, topo, iso)
-        return ms.filter_small(g, h, iso, float(s.get('min_volume', 0.0)))
+        return ms.filter_small(limits(sign * pred + shift), h, iso, float(s.get('min_volume', 0.0)))
     f, bodies = shell_from(0.0)
     V, F = ms.contour(f, ax, iso)
     stem = os.path.join(out, name); ms.write_surpac(V, F, stem, name); ms.write_dxf(V, F, stem + '.dxf'); np.save(stem + '_field.npy', f)
     u = cfg.get('uncertainty')
     if u and sign < 0:                                                            # BOUNDSIM-style shells calibrated on withheld-hole contacts
         def fp(tx, tc, qx): return IndicatorModel(cfg, X.mean(0)).fit(tx, tc).predict(qx)
-        cal = dist.calibrate_shift(X, ore, comp.hole.to_numpy(), model.frame, fp, targets=tuple(u.get('quantiles', (0.1, 0.5, 0.9))), folds=int(u.get('folds', 5)), seed=int(u.get('seed', 0)), contact_codes=True)
-        rep['uncertainty'] = dict(method='withheld-hole field quantiles at true contacts', C=cal['C'], label=cal['label'], coverage=cal['coverage'], shells={})
+        def refit(train, qx):                                                     # 4.0.1: the selected method, rebuilt per fold
+            ct = comp[train].reset_index(drop=True); m2 = IndicatorModel(cfg, X.mean(0))
+            cx2, cv2, _, _ = constraints(cfg, ct, ore[train], m2.frame); return m2.fit(cx2, cv2).predict(qx)
+        cal = dist.calibrate_shift(X, ore, comp.hole.to_numpy(), model.frame, fp, targets=tuple(u.get('quantiles', (0.1, 0.5, 0.9))), folds=int(u.get('folds', 5)), seed=int(u.get('seed', 0)), contact_codes=True, refit=refit)
+        rep['uncertainty'] = dict(method='withheld-hole field quantiles at true contacts, selected method refitted per fold', C=cal['C'], label=cal['label'],
+                                  coverage=cal['coverage'], coverage_out_of_fold=cal['coverage_out_of_fold'], shells={})
         for q in u.get('quantiles', (0.1, 0.5, 0.9)):
             key = next(kk for kk in cal['C'] if float(kk) == float(q)); C, lab = cal['C'][key], cal['label'][key]
             g, b2 = shell_from(float(C)); Vq, Fq = ms.contour(g, ax, iso); sq = f'{stem}_{lab}'; ms.write_surpac(Vq, Fq, sq, f'{name}_{lab}'); ms.write_dxf(Vq, Fq, sq + '.dxf')
@@ -109,16 +141,34 @@ def run(cfg, base='.'):
     comp.assign(indicator=ore.astype(int)).to_csv(stem + '_composites.csv', index=False)
     from scipy.interpolate import RegularGridInterpolator
     at = RegularGridInterpolator(ax, f, bounds_error=False, fill_value=-1.0)(X) >= iso
+    if dl and s.get('write_unlimited', False):                                 # the same shell without the distance limit
+        dl_saved = dl; dl = None; gU, bU = shell_from(0.0); dl = dl_saved; VU, FU = ms.contour(gU, ax, iso)
+        ms.write_surpac(VU, FU, stem + '_unlimited', name + '_unlimited'); ms.write_dxf(VU, FU, stem + '_unlimited.dxf')
+        rep['unlimited'] = dict(volume_m3=round(ms.volume(VU, FU)), bodies=bU['bodies_kept'], files=[stem + '_unlimited' + e for e in ('.str', '.dtm', '.dxf')])
+    rep['limits'] = dict(topography=('soft, ramp %g m' % float(tramp)) if (topo is not None and tramp) else ('hard' if topo is not None else None),
+                         distance=dict(dl, data=dl.get('data', 'ore')) if dl else None)
+    if hasattr(model.frame, 'describe'): rep['model']['frame'] = model.frame.describe()
+    gcfg = cfg.get('geometry', {})                                            # 4.1: geometry checks with every shell
+    if gcfg.get('enabled', True):
+        from .. import geometry as gm
+        ic = gm.intercepts(comp, at); wd = gm.true_widths(ic, gm.intercept_normals(f, ax, ic), float(gcfg.get('width_floor', 0.25)),
+                                                          gcfg.get('width_axis'))
+        wd.to_csv(stem + '_intercepts.csv', index=False)
+        rep['geometry'] = dict(widths=gm.width_summary(wd), intercepts_file=stem + '_intercepts.csv',
+                               offset_volumes=gm.offset_volumes(f, ax, iso, tuple(gcfg.get('offsets', (-2.0, -1.0, 1.0, 2.0)))))
+        if gcfg.get('contact_support', True) and ore.any() and not ore.all():
+            try: rep['geometry']['contact_support'] = gm.contact_support_for_shell(X, ore, comp.hole.to_numpy(), model.frame, int(gcfg.get('max_holes', 200)))
+            except Exception as e: rep['geometry']['contact_support'] = dict(error=str(e))
     rep['wireframe'] = dict(files=[stem + e for e in ('.str', '.dtm', '.dxf')], points=int(len(V)), triangles=int(len(F)), volume_m3=round(ms.volume(V, F)),
                             grid=dict(lo=lo.tolist(), hi=hi.tolist(), spacing=h), iso=iso, topography=s.get('topography'), **bodies)
     rep['honouring'] = dict(**_prf(at, ore), gold_inside_share=round(float(val[at].sum() / max(val.sum(), 1e-12)), 4),
                             mean_inside=round(float(val[at].mean()), 4) if at.any() else None, mean_outside=round(float(val[~at].mean()), 4))
     v = cfg.get('validation', {})
     if v.get('reference'):
-        T = ms.read_wireframe(_p(base, v['reference'])); iR = ms.inside(T, X)
+        T = ms.read_wireframe(_p(base, v['reference'])); iR, bR = ms.inside(T, X, return_boundary=True)
         sub = np.stack(np.meshgrid(*[a[::2] for a in ax], indexing='ij'), -1).reshape(-1, 3) + 0.0137
         gR = ms.inside(T, sub); gD = RegularGridInterpolator(ax, f, bounds_error=False, fill_value=-1.0)(sub) >= iso; cell = (2 * h) ** 3
-        rep['reference'] = dict(file=v['reference'], volume_m3=round(ms.volume(T.reshape(-1, 3), np.arange(len(T) * 3).reshape(-1, 3))),
+        rep['reference'] = dict(file=v['reference'], composites_on_boundary=int(bR.sum()), volume_m3=round(ms.volume(T.reshape(-1, 3), np.arange(len(T) * 3).reshape(-1, 3))),
                                 honouring=dict(**_prf(iR, ore), gold_inside_share=round(float(val[iR].sum() / max(val.sum(), 1e-12)), 4)),
                                 shared_share_of_reference=round(float((gR & gD).sum() / max(gR.sum(), 1)), 3), shared_share_of_deeprbf=round(float((gR & gD).sum() / max(gD.sum(), 1)), 3),
                                 grid_volume_reference_m3=round(float(gR.sum() * cell)), grid_volume_deeprbf_m3=round(float(gD.sum() * cell)))

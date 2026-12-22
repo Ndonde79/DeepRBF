@@ -44,9 +44,9 @@ option(DEEPRBF_USE_NANOFLANN   "Use bundled nanoflann KD-tree header"   OFF)
 # -----------------------------------------------------------------------------
 # Version
 # -----------------------------------------------------------------------------
-set(DEEPRBF_VERSION_MAJOR 3)
-set(DEEPRBF_VERSION_MINOR 5)
-set(DEEPRBF_VERSION_PATCH 1)
+set(DEEPRBF_VERSION_MAJOR 4)
+set(DEEPRBF_VERSION_MINOR 1)
+set(DEEPRBF_VERSION_PATCH 0)
 set(DEEPRBF_VERSION "${DEEPRBF_VERSION_MAJOR}.${DEEPRBF_VERSION_MINOR}.${DEEPRBF_VERSION_PATCH}")
 
 # -----------------------------------------------------------------------------
@@ -88,7 +88,8 @@ endif()
 message(STATUS "Eigen3 include directory: ${EIGEN3_INCLUDE_DIR}")
 if(NOT TARGET Eigen3::Eigen)
   add_library(Eigen3::Eigen INTERFACE IMPORTED)
-  set_target_properties(Eigen3::Eigen PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "${EIGEN3_INCLUDE_DIR}")
+  set_target_properties(Eigen3::Eigen PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "${EIGEN3_INCLUDE_DIR}"
+                                                   INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${EIGEN3_INCLUDE_DIR}")
 endif()
 
 # -----------------------------------------------------------------------------
@@ -254,8 +255,9 @@ target_include_directories(deeprbf_core
     PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<INSTALL_INTERFACE:include>
-        "${EIGEN3_INCLUDE_DIR}"
 )
+# Eigen as a system include: its own warnings are not DeepRBF's
+target_include_directories(deeprbf_core SYSTEM PUBLIC "${EIGEN3_INCLUDE_DIR}")
 
 target_compile_definitions(deeprbf_core PUBLIC
     DEEPRBF_VERSION="${DEEPRBF_VERSION}"
@@ -295,7 +297,7 @@ endif()
 # Python bindings
 # -----------------------------------------------------------------------------
 if(DEEPRBF_BUILD_PYTHON)
-    find_package(Python3 3.11 EXACT COMPONENTS Interpreter Development.Module REQUIRED)
+    find_package(Python3 3.11 COMPONENTS Interpreter Development.Module REQUIRED)
     find_package(pybind11 CONFIG QUIET)
 
     if(NOT pybind11_FOUND)
@@ -311,9 +313,11 @@ if(DEEPRBF_BUILD_PYTHON)
 
         target_link_libraries(deeprbf_recovered PRIVATE deeprbf_core)
 
-        target_include_directories(deeprbf_recovered PRIVATE
-            "${CMAKE_CURRENT_SOURCE_DIR}/include"
-            "${EIGEN3_INCLUDE_DIR}")
+        # DeepRBF 4.0 functions (submodule v4): always part of the engine
+        target_sources(deeprbf_recovered PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/deeprbf4_bindings.cpp")
+
+        target_include_directories(deeprbf_recovered PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+        target_include_directories(deeprbf_recovered SYSTEM PRIVATE "${EIGEN3_INCLUDE_DIR}")
 
         target_compile_definitions(deeprbf_recovered PRIVATE
             DEEPRBF_VERSION="${DEEPRBF_VERSION}")
@@ -359,11 +363,11 @@ install(TARGETS deeprbf_core
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 
-install(DIRECTORY include/deeprbf
+install(DIRECTORY include/deeprbf include/deeprbf4
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
     FILES_MATCHING
         PATTERN "*.hpp"
-        PATTERN "*.h")
+        PATTERN "*.h")   # 4.0.1: include/deeprbf4 was omitted from the install (audit section 08)
 
 if(DEEPRBF_BUILD_PYTHON AND TARGET deeprbf_recovered)
     install(TARGETS deeprbf_recovered
@@ -403,13 +407,15 @@ endif()
 
 if(DEEPRBF_BUILD_TESTS)
     add_executable(deeprbf_continuous_cokriging_test tests/test_continuous_cokriging.cpp)
-    target_include_directories(deeprbf_continuous_cokriging_test PRIVATE ${EIGEN3_INCLUDE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    target_include_directories(deeprbf_continuous_cokriging_test SYSTEM PRIVATE ${EIGEN3_INCLUDE_DIR})
+    target_include_directories(deeprbf_continuous_cokriging_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
     add_test(NAME deeprbf_continuous_cokriging COMMAND deeprbf_continuous_cokriging_test)
 endif()
 
 if(DEEPRBF_BUILD_TESTS)
     add_executable(deeprbf_continuous_ordinary_cokriging_test tests/test_continuous_ordinary_cokriging.cpp)
-    target_include_directories(deeprbf_continuous_ordinary_cokriging_test PRIVATE ${EIGEN3_INCLUDE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    target_include_directories(deeprbf_continuous_ordinary_cokriging_test SYSTEM PRIVATE ${EIGEN3_INCLUDE_DIR})
+    target_include_directories(deeprbf_continuous_ordinary_cokriging_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
     add_test(NAME deeprbf_continuous_ordinary_cokriging COMMAND deeprbf_continuous_ordinary_cokriging_test)
 endif()
 
@@ -422,10 +428,11 @@ if(DEEPRBF_BUILD_TESTS OR DEEPRBF_PORTABLE_TESTS)
         foreach(target IN LISTS targets)
             get_target_property(kind ${target} TYPE)
             if(kind STREQUAL "EXECUTABLE")
+                # force-include tests/assertions_on.h (#undef NDEBUG): no command-line override, no MSVC D9025
                 if(MSVC)
-                    target_compile_options(${target} PRIVATE /UNDEBUG)
+                    target_compile_options(${target} PRIVATE "/FI${PROJECT_SOURCE_DIR}/tests/assertions_on.h")
                 else()
-                    target_compile_options(${target} PRIVATE -UNDEBUG)
+                    target_compile_options(${target} PRIVATE -include "${PROJECT_SOURCE_DIR}/tests/assertions_on.h")
                 endif()
             endif()
         endforeach()

@@ -4,7 +4,7 @@
 from . import _runtime
 from deeprbf_recovered import *
 from deeprbf_recovered import __version__ as __native_version__
-__version__ = '3.5.1'
+__version__ = '4.1.0'
 if __native_version__ != __version__:
     raise ImportError(f'DeepRBF Python {__version__} requires native {__version__}; loaded {__native_version__}. Select the matching build or install the matching wheel.')
 import deeprbf_core as _core
@@ -21,7 +21,7 @@ from .lithology import LithologyResult, estimate_lithology_ik, simulate_litholog
 from .snesim import SNESIMConfig, SNESIMMineralSimulator, simulate_snesim
 from .resource import LocalEstimator
 from .desurvey import minimum_curvature
-from .io import export_leapfrog_csv
+from .io import export_block_model_csv
 from .categorical import IndicatorCalibration, fit_indicator_models, estimate_full_indicator
 from .training_images import SNESIMAtlasSimulator
 from .geological_priors import GEOLOGICAL_PROFILES, conceptual_training_image
@@ -32,3 +32,19 @@ from .sparse_pgs import simulate_plurigaussian_sparse
 from .recoverable import RecoverableMoments, recoverable_moments, aggregate_joint_realizations
 from .contact_rbf import ContactRBF, BalancedContactRBF
 from .paired_contact_surface import PairedContactSurface
+
+# DeepRBF 4.0: geometry uncertainty, tiled evaluation and lode modelling
+from . import uncertainty
+from . import evaluate
+from . import lodes
+from .evaluate import Anisotropy, evaluate_tiled
+
+# DeepRBF 4.1
+from . import threads
+from . import kernels
+from . import datamine
+from . import geometry
+from . import truth
+from . import estimation
+from .estimation import Covariance, kriging_external_drift, regression_kriging, empirical_bayes_kriging, bme
+from .threads import runtime_info, set_threads, get_threads

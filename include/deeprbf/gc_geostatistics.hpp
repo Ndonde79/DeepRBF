@@ -16,7 +16,8 @@ namespace deeprbf {
 // ----------------------------------------------------------------------
 struct OKResult {
     std::vector<double> estimate, variance;
-    std::vector<int> n_samples;
+    std::vector<int> n_samples;     // used
+    std::vector<int> n_available;   // inside the search before the max_neighbors cut (4.0.1); empty if not reported
 };
 
 struct IKResult {
@@ -41,6 +42,8 @@ struct SISResult {
     size_t n_targets = 0, n_realizations = 0;
 };
 
+// Angles use the GSLIB setrot frame (4.0.1): azimuth of the major axis clockwise from north, dip of the major
+// axis, plunge = GSLIB rake about the major axis. 4.0.0 used azimuth counterclockwise from east here.
 struct IndicatorVariogram {
     int category = 0;
     double range_major = 100.0, range_minor = 100.0, range_vertical = 100.0;

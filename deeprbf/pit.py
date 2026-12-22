@@ -4,8 +4,13 @@
 from pathlib import Path
 import struct
 import numpy as np
-from shapely import polygons,points
-from shapely.strtree import STRtree
+def _shapely():
+    try:
+        from shapely import polygons, points
+        from shapely.strtree import STRtree
+    except ImportError as exc:  # optional dependency
+        raise ImportError("deeprbf.pit needs shapely: pip install 'deepfusion-deeprbf[pit]'") from exc
+    return polygons, points, STRtree
 
 def read_surpac_binary_pair(dtm,strfile):
     """Read this verified legacy binary record layout, rejecting other variants."""
@@ -44,13 +49,13 @@ class PitSurface:
         self.faces=raw_faces.astype(int);tri=self.vertices[self.faces]
         a,b,c=tri[:,:,:2].transpose(1,0,2);den=(b[:,1]-c[:,1])*(a[:,0]-c[:,0])+(c[:,0]-b[:,0])*(a[:,1]-c[:,1])
         self.vertical_faces=int(np.sum(np.abs(den)<=1e-10));valid=np.abs(den)>1e-10
-        self.tri=tri[valid];self.den=den[valid];self.tree=STRtree(polygons(self.tri[:,:,:2]))
+        self.tri=tri[valid];self.den=den[valid];polygons,_,STRtree=_shapely();self.tree=STRtree(polygons(self.tri[:,:,:2]))
     def at(self,xy):
         xy=np.asarray(xy,float)
         if xy.ndim!=2 or xy.shape[1]!=2 or not np.isfinite(xy).all():raise ValueError('Finite XY required')
         lower=np.full(len(xy),np.inf);upper=np.full(len(xy),-np.inf)
         if len(xy):
-            qi,ti=self.tree.query(points(xy),predicate='intersects')
+            _,points,_=_shapely();qi,ti=self.tree.query(points(xy),predicate='intersects')
             a,b,c=self.tri[ti].transpose(1,0,2);xx=xy[qi,0];yy=xy[qi,1];den=self.den[ti]
             w=((b[:,1]-c[:,1])*(xx-c[:,0])+(c[:,0]-b[:,0])*(yy-c[:,1]))/den
             u=((c[:,1]-a[:,1])*(xx-c[:,0])+(a[:,0]-c[:,0])*(yy-c[:,1]))/den
@@ -60,14 +65,21 @@ class PitSurface:
         height=np.where(covered&~ambiguous,lower,np.nan)
         return height,ambiguous
 
-def excavation_fraction(z_centres,height_samples,*,block_height=5.):
+def excavation_fraction(z_centres,height_samples,*,block_height=5.,ambiguous=None):
     """XY midpoint quadrature and exact vertical integration above pit surface.
 
-    Missing footprint samples contribute zero. Ambiguous hits must be separately
-    audited by caller. No invented upper lid: the source rock block is the top.
-    """
+    Samples outside the surface footprint (NaN height, not ambiguous) contribute zero. No invented upper lid: the
+    source rock block is the top. ``ambiguous`` (bool, same shape as ``height_samples``; from PitSurface.at) marks
+    samples where overlapping surfaces give no single height: since 4.0.1 they are reported, not counted as intact,
+    and the function returns ``(excavated_fraction, ambiguous_fraction)``; report the ambiguous volume separately.
+    (4.0.0 turned the missing height of ambiguous samples into zero excavation.)"""
     z=np.asarray(z_centres,float);h=np.asarray(height_samples,float)
     if z.ndim!=1 or h.ndim!=2 or h.shape[0]!=len(z) or h.shape[1]==0 or not np.isfinite(z).all() or not np.isfinite(block_height) or block_height<=0:raise ValueError('Aligned block centres and nonempty surface samples required')
     fractions=np.clip((z[:,None]+block_height/2-h)/block_height,0,1)
     fractions[~np.isfinite(h)]=0
-    return fractions.mean(1)
+    if ambiguous is None:
+        return fractions.mean(1)
+    amb=np.asarray(ambiguous,bool)
+    if amb.shape!=h.shape:raise ValueError('ambiguous must have the shape of height_samples')
+    fractions[amb]=0
+    return fractions.mean(1),amb.mean(1)

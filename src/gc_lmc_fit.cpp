@@ -100,7 +100,7 @@ double correlation_value(double h, const std::string& model, double range) {
     return 0.0;
 }
 
-bool fit_structure(const std::vector<LagData>& lag_data,
+[[maybe_unused]] bool fit_structure(const std::vector<LagData>& lag_data,
                    const std::string& model,
                    double range,
                    Eigen::MatrixXd& B,
@@ -128,7 +128,7 @@ bool fit_structure(const std::vector<LagData>& lag_data,
     return true;
 }
 
-void project_psd(Eigen::MatrixXd& mat) {
+[[maybe_unused]] void project_psd(Eigen::MatrixXd& mat) {
     Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> solver(mat);
     Eigen::VectorXd ev = solver.eigenvalues();
     for (int i = 0; i < ev.size(); ++i) if (ev(i) < 0.0) ev(i) = 0.0;

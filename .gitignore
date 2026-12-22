@@ -7,3 +7,5 @@ __pycache__/
 examples/kilamongo/out/
 examples/workflow/out/
 *.whl
+benchmarks/results/*.npy
+scripts/__pycache__/

@@ -67,7 +67,8 @@ def shift_codes(d, C):
     """Shifted codes d - C. The boundary stays at 0, so larger C inflates the ore body (ore = d - C <= 0)."""
     return np.asarray(d, float) - float(C)
 
-def calibrate_shift(xyz, ore, holes, frame, fit_predict, targets=(0.1, 0.5, 0.9), folds=5, seed=0, contact_codes=False):
+def calibrate_shift(xyz, ore, holes, frame, fit_predict, targets=(0.1, 0.5, 0.9), folds=5, seed=0, contact_codes=False,
+                    refit=None):
     """Withheld-hole calibration of the shift C (see module notes for the meaning of the quantiles).
     fit_predict(train_xyz, train_codes, query_xyz) -> predicted codes. Codes of each fold are recomputed from its
     training holes (contact_codes=True passes holes to signed_distance_codes). Returns dict with
@@ -75,7 +76,12 @@ def calibrate_shift(xyz, ore, holes, frame, fit_predict, targets=(0.1, 0.5, 0.9)
       coverage: {q: fraction of withheld contacts with field <= C_q} (= q up to ties/interpolation),
       ore_inside / waste_outside: {q: fraction of withheld ore samples with field <= C_q / waste samples with field > C_q},
       folds: per-fold dicts (holes, train/test samples, contacts, median and quartiles of contact values,
-             ore_inside and waste_outside at C=0)."""
+             ore_inside and waste_outside at C=0).
+    refit (4.0.1): optional callable(train_mask, query_xyz) -> field that rebuilds the SELECTED method from the
+      training holes of each fold (e.g. the contacts field); without it the signed-distance codes are refitted,
+      which calibrates a different field from a contacts model.
+    coverage_out_of_fold (4.0.1): coverage of each fold's withheld contacts by C_q computed from the OTHER folds'
+      contacts; the pooled coverage above is in-sample by construction (C_q is their quantile)."""
     X = np.asarray(xyz, float); o = np.asarray(ore, bool); h = np.asarray(holes)
     if not (len(X) == len(o) == len(h)): raise ValueError('xyz, ore and holes must have the same length')
     if o.all() or not o.any(): raise ValueError('calibration needs both ore and waste samples')
@@ -87,9 +93,13 @@ def calibrate_shift(xyz, ore, holes, frame, fit_predict, targets=(0.1, 0.5, 0.9)
     for i in range(k):
         te = np.isin(h, u[i::k]); tr = ~te
         if o[tr].all() or not o[tr].any(): raise ValueError(f'fold {i}: training holes are all one class')
-        d = signed_distance_codes(X[tr], o[tr], frame, h[tr] if contact_codes else None)
         Cp = contact_points(X[te], o[te], h[te]); Q = np.vstack([X[te], Cp])
-        p = np.asarray(fit_predict(X[tr], d, Q), float).ravel(); field[te] = p[:te.sum()]; v = p[te.sum():]; vals.append(v)
+        if refit is not None:
+            p = np.asarray(refit(tr, Q), float).ravel()
+        else:
+            d = signed_distance_codes(X[tr], o[tr], frame, h[tr] if contact_codes else None)
+            p = np.asarray(fit_predict(X[tr], d, Q), float).ravel()
+        field[te] = p[:te.sum()]; v = p[te.sum():]; vals.append(v)
         f = field[te]; ot = o[te]
         rep.append(dict(fold=i, holes=int(len(u[i::k])), train_samples=int(tr.sum()), test_samples=int(te.sum()), contacts=int(len(v)),
                         contact_value_p25_p50_p75=[float(x) for x in np.percentile(v, [25, 50, 75])] if len(v) else None,
@@ -98,12 +108,20 @@ def calibrate_shift(xyz, ore, holes, frame, fit_predict, targets=(0.1, 0.5, 0.9)
     v = np.concatenate(vals)
     if len(v) == 0: raise ValueError('no ore/waste contacts in the withheld holes')
     Cq = np.quantile(v, q); key = [round(float(t), 6) for t in q]
+    oof = {}
+    for t in key:
+        hit = n = 0
+        for i in range(k):
+            other = np.concatenate([vals[j] for j in range(k) if j != i]) if k > 1 else np.zeros(0)
+            if len(other) and len(vals[i]):
+                hit += int((vals[i] <= np.quantile(other, t)).sum()); n += len(vals[i])
+        oof[t] = hit / n if n else None
     lab = lambda t: 'expected' if abs(t - 0.5) < 1e-9 else ('conservative' if t < 0.5 else 'aggressive')
     return dict(C={t: float(c) for t, c in zip(key, Cq)}, label={t: lab(t) for t in key}, contact_values=v,
                 coverage={t: float((v <= c).mean()) for t, c in zip(key, Cq)},
                 ore_inside={t: float((field[o] <= c).mean()) for t, c in zip(key, Cq)},
                 waste_outside={t: float((field[~o] > c).mean()) for t, c in zip(key, Cq)},
-                folds=rep, n_contacts=int(len(v)),
+                coverage_out_of_fold=oof, folds=rep, n_contacts=int(len(v)),
                 note='q = share of withheld true contacts enclosed by field <= C_q; supports the boundary geometry decision')
 
 def native_fit_predict(kernel='linear', drift='linear', regularization=0.0, frame=None, epsilon=1.0):

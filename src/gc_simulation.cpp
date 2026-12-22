@@ -220,6 +220,23 @@ double norm_inv(double p) {   // Acklam's rational approximation, refined by one
 }
 double norm_cdf(double y) { return 0.5 * std::erfc(-y / std::sqrt(2.0)); }
 
+// 4.0.1: exact duplicate data. Conflicting values at one location are rejected (4.0.0 reproduced whichever came
+// first: grades 1 and 9 at one point gave 1); agreeing duplicates are reported so callers can merge them.
+template <class T>
+void check_duplicates(const std::vector<Point3>& X, const std::vector<T>& v, const char* what) {
+    std::vector<size_t> o(X.size()); for (size_t i = 0; i < o.size(); ++i) o[i] = i;
+    std::sort(o.begin(), o.end(), [&](size_t a, size_t b) { return X[a] < X[b]; });
+    for (size_t k = 1; k < o.size(); ++k)
+        if (X[o[k]] == X[o[k - 1]])
+            throw std::invalid_argument(std::string(what) + ": samples " + std::to_string(std::min(o[k], o[k - 1])) + " and " +
+                                        std::to_string(std::max(o[k], o[k - 1])) + " share a location" +
+                                        (v[o[k]] == v[o[k - 1]] ? " (equal values: merge them)" : " with different values: resolve by support and provenance"));
+}
+static void check_cap(int value, const char* name) {
+    if (value > MAX_LOCAL)
+        throw std::invalid_argument(std::string(name) + " exceeds the supported " + std::to_string(MAX_LOCAL) + " (4.0.0 clamped silently)");
+}
+
 void check_points(const std::vector<Point3>& p, const char* what) {
     for (const auto& q : p) for (double v : q) if (!std::isfinite(v)) throw std::invalid_argument(std::string("non-finite coordinate in ") + what);
 }
@@ -262,7 +279,8 @@ KrigingGSLIBResult kriging_gslib(const std::vector<Point3>& X, const std::vector
     for (double x : v) if (!std::isfinite(x)) throw std::invalid_argument("non-finite sample value");
     if (kriging_type != "ordinary" && kriging_type != "simple") throw std::invalid_argument("kriging_type must be ordinary or simple");
     if (max_data < 1 || min_data < 1 || min_data > max_data) throw std::invalid_argument("invalid max_data/min_data");
-    max_data = std::min(max_data, MAX_LOCAL);
+    check_cap(max_data, "max_data");
+    check_duplicates(X, v, "kriging_gslib");
     const bool ok = kriging_type == "ordinary";
     const Model m(vario);
     Hash h(search);
@@ -353,13 +371,18 @@ SimulationGSLIBResult sgs_gslib(const std::vector<Point3>& X, const std::vector<
     if (n_real < 1 || max_data < 0 || max_nodes < 0 || max_data + max_nodes < 1 || min_data < 0)
         throw std::invalid_argument("invalid realisation count or search limits");
     if (static_cast<double>(T.size()) * static_cast<double>(n_real) > 2.5e9) throw std::invalid_argument("output too large");
-    max_data = std::min(max_data, MAX_LOCAL); max_nodes = std::min(max_nodes, MAX_LOCAL);
+    check_cap(max_data, "max_data"); check_cap(max_nodes, "max_nodes");
+    if (min_data > max_data) throw std::invalid_argument("min_data exceeds max_data");
+    check_duplicates(X, v, "sgs_gslib");
     const bool ordk = kriging_type == "ordinary";
     const Model m(vario);
     const double sd = std::sqrt(m.sill);
     NormalScoreTable tab;
     std::vector<double> y(v.size());
-    if (normal_score) { tab = normal_score_table(v, zmin, zmax); for (size_t i = 0; i < v.size(); ++i) y[i] = ns_forward(tab, v[i]); }
+    // 4.0.1: data scores are put on the model's scale (variance = sill) so that conditioning and the back-transform
+    // (ys / sd) agree. 4.0.0 kept data on unit scale: with a total sill of 4 the mean of 1,000 draws one hundred
+    // thousandth of a unit from a datum of 10 was 8.45 instead of ~10.
+    if (normal_score) { tab = normal_score_table(v, zmin, zmax); for (size_t i = 0; i < v.size(); ++i) y[i] = sd * ns_forward(tab, v[i]); }
     else y = v;
     // targets that coincide with a datum take the datum (GSLIB assigns data to nodes)
     Hash dh(search);
@@ -437,7 +460,8 @@ SimulationGSLIBResult sis_gslib(const std::vector<Point3>& X, const std::vector<
     if (varios.size() != cats.size()) throw std::invalid_argument("one variogram per category is required");
     if (n_real < 1 || max_data < 0 || max_nodes < 0 || max_data + max_nodes < 1) throw std::invalid_argument("invalid search limits");
     if (static_cast<double>(T.size()) * static_cast<double>(n_real) > 2.5e9) throw std::invalid_argument("output too large");
-    max_data = std::min(max_data, MAX_LOCAL); max_nodes = std::min(max_nodes, MAX_LOCAL);
+    check_cap(max_data, "max_data"); check_cap(max_nodes, "max_nodes");
+    check_duplicates(X, c, "sis_gslib");
     const size_t K = cats.size();
     std::vector<double> prop(K, 0.0);
     std::vector<int> ci(X.size(), -1);

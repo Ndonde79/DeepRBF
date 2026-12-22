@@ -182,8 +182,10 @@ CoKrigingResult ordinary_cokriging(
     if (sample_points.empty() || target_points.empty() || categories.empty())
         return result;
 
-    int max_n = std::clamp(max_neighbors, 1, 64);
-    int min_n = std::max(min_neighbors, 1);
+    if (max_neighbors < 1 || max_neighbors > 128 || min_neighbors < 1 || min_neighbors > max_neighbors)   // 4.0.1: was clamped to 64
+        throw std::invalid_argument("indicator cokriging: need 1 <= min_neighbors <= max_neighbors <= 128");
+    int max_n = max_neighbors;
+    int min_n = min_neighbors;
 
     std::vector<double> global_props(n_cat, 1.0 / static_cast<double>(n_cat));
     if (!sample_points.empty()) {
@@ -305,8 +307,10 @@ SICoKResult sequential_indicator_cokriging(
     if (sample_points.empty() || target_points.empty() || categories.empty() || n_realizations <= 0)
         return result;
 
-    int max_n = std::clamp(max_neighbors, 1, 64);
-    int min_n = std::max(min_neighbors, 1);
+    if (max_neighbors < 1 || max_neighbors > 128 || min_neighbors < 1 || min_neighbors > max_neighbors)   // 4.0.1: was clamped to 64
+        throw std::invalid_argument("indicator cokriging: need 1 <= min_neighbors <= max_neighbors <= 128");
+    int max_n = max_neighbors;
+    int min_n = min_neighbors;
 
     const size_t n_cat = categories.size();
     std::vector<double> global_props(n_cat, 1.0 / static_cast<double>(n_cat));

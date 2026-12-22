@@ -15,6 +15,13 @@ class NativeExactRBFImplicitModel {
 public:
     static void set_dense_direct_limit(int limit);
     static void force_iterative_solver(bool force);
+    // 4.1: one dense factorisation, K right-hand sides (e.g. one indicator per domain); returns predictions
+    // (m x K, row-major) at the queries. Same kernel, epsilon, regularisation sign and drift conventions as fit().
+    static std::vector<double> fit_predict_multi(const std::string& kernel, double epsilon, double regularization,
+                                                 const std::string& drift,
+                                                 const std::vector<std::array<double, 3>>& centers,
+                                                 const std::vector<double>& values_row_major, int k,
+                                                 const std::vector<std::array<double, 3>>& queries);
     // 3.3.2: iterative solver controls (GMRES restart, total iteration budget, relative tolerance)
     static void set_iterative_solver(int restart, int max_iter, double tol);
     // 3.3.2: dense path memory budget in MB (the dense path holds about three (n+4)^2 double matrices)
@@ -34,6 +41,9 @@ public:
     static void set_hmatrix(const std::string& mode, double tol = 1.0e-9, double eta = 1.5, int leaf_size = 64,
                             double near_memory_mb = 2048.0);
     static std::string hmatrix_mode();
+    // 4.1: memory budget (MB) for the H-matrix low-rank factors; above it the solve uses the exact matrix-free product.
+    static void set_hmatrix_lowrank_memory_mb(double megabytes);
+    static double hmatrix_lowrank_memory_mb();
     // 3.5.1: two-level preconditioner form for iterative fits: "auto" (default: symmetric for cubic, Gaussian,
     // multiquadric and inverse multiquadric, the 3.5.0 form otherwise), "symmetric", "hybrid" or "additive" (3.5.0:
     // additive with the exact product, hybrid with the H-matrix).
@@ -123,7 +133,7 @@ private:
     static bool force_sparse_;
     static std::string hmatrix_mode_;
     static std::string preconditioner_form_;
-    static double hmatrix_tol_, hmatrix_eta_, hmatrix_near_mb_;
+    static double hmatrix_tol_, hmatrix_eta_, hmatrix_near_mb_, hmatrix_lowrank_mb_;
     static int hmatrix_leaf_;
 };
 

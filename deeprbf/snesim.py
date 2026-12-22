@@ -46,6 +46,7 @@ class SNESIMDiagnostics:
     replicate_sum: int = 0
     tree_builds: int = 0
     tree_cache_hits: int = 0
+    relocated_hard: int = 0
 
     def to_dict(self) -> Dict[str, Any]:
         d = asdict(self)
@@ -134,6 +135,45 @@ def build_template_offsets(
                          for _, z, y, x in cand], dtype=int)
     return np.array([[z * grid_stride, y * grid_stride, x * grid_stride]
                      for _, z, y, x in cand], dtype=int)
+
+
+def transform_training_image(ti: np.ndarray,
+                             angles_deg: Sequence[float] = (0.0, 0.0, 0.0),
+                             affinity: Sequence[float] = (1.0, 1.0, 1.0)) -> np.ndarray:
+    """Training image as it should appear in the simulation grid: rotated by (azimuth, dip, plunge) (azimuth
+    counterclockwise in the (x = column, y = row) frame, the convention of the search ellipse) and
+    stretched by ``affinity`` along its own axes (x, y, z), by nearest-neighbour lookup. Cells outside the
+    source are UNKNOWN, so patterns touching them are not scanned. Identity returns the image unchanged.
+
+    4.0.0 rotated and stretched only the search template while reading the training image and the
+    simulation grid with the same offsets, so rotation and affinity maps never changed the simulated
+    orientation or size of features (MPS check, 18 Dec 2026)."""
+    ti = np.asarray(ti)
+    aff = np.asarray(affinity, float)
+    if np.allclose(angles_deg, 0.0) and np.allclose(aff, 1.0):
+        return ti
+    if ti.ndim not in (2, 3) or len(angles_deg) != 3 or len(aff) != 3 or (aff <= 0).any():
+        raise ValueError('2D/3D image and positive affinity triples required')
+    R = _rotation_matrix(*angles_deg)
+    if ti.ndim == 2 and not np.allclose(R[2, :2], 0, atol=1e-12):
+        raise ValueError('2D training images can only be rotated within their plane')
+    F = R @ np.diag(aff)                                    # source (x, y, z) -> simulation-grid offsets
+    t3 = ti[None] if ti.ndim == 2 else ti
+    nz, ny, nx = t3.shape
+    corners = np.array([[x, y, z] for x in (0, nx - 1) for y in (0, ny - 1) for z in (0, nz - 1)], float)
+    img = corners @ F.T
+    lo = np.floor(img.min(0) + 1e-9).astype(int); hi = np.ceil(img.max(0) - 1e-9).astype(int)
+    if ti.ndim == 2: lo[2] = hi[2] = 0
+    shape = (hi - lo + 1)[::-1]
+    if math.prod(shape.tolist()) > 32000000: raise ValueError('Transformed training image exceeds 32 million cells')
+    Z, Y, X = np.meshgrid(*[np.arange(lo[k], hi[k] + 1) for k in (2, 1, 0)], indexing='ij')
+    src = np.stack([X.ravel(), Y.ravel(), Z.ravel()], 1).astype(float) @ np.linalg.inv(F).T
+    idx = np.floor(src + 0.5 - 1e-9).astype(int)            # round half down: affinity 2 duplicates rows evenly
+    ok = (idx[:, 0] >= 0) & (idx[:, 0] < nx) & (idx[:, 1] >= 0) & (idx[:, 1] < ny) & (idx[:, 2] >= 0) & (idx[:, 2] < nz)
+    out = np.full(len(src), UNKNOWN, dtype=np.int64)
+    out[ok] = t3[idx[ok, 2], idx[ok, 1], idx[ok, 0]]
+    out = out.reshape(shape)
+    return out[0] if ti.ndim == 2 else out
 
 
 # ---------------------------------------------------------------------------
@@ -342,13 +382,40 @@ def _apply_servo(p: np.ndarray,
 
 def _apply_soft(p: np.ndarray,
                 soft: Optional[np.ndarray],
-                training_prior: np.ndarray,
+                marginal: np.ndarray,
                 tau: float) -> np.ndarray:
+    """Permanence of ratios: p_mps * (soft / marginal)^tau. ``marginal`` is the proportion vector already in
+    force in p (the target), so soft data equal to the target leave p unchanged (4.0.1; 4.0.0 divided by the
+    training-image prior, which shifted proportions whenever a target was set)."""
     if soft is None:
         return p
     soft = _normalize_prob(np.asarray(soft, dtype=float))
-    ratio = np.maximum(soft, EPS) / np.maximum(training_prior, EPS)
+    ratio = np.maximum(soft, EPS) / np.maximum(marginal, EPS)
     return _normalize_prob(p * np.power(ratio, max(float(tau), 0.0)))
+
+
+def _relocate_hard(sim, hard, hard_idx, mask, stride):
+    """Strebelle (2002) multigrid: each hard datum off the coarse lattice is copied to the nearest empty,
+    active lattice node (closest datum wins, ties to raster order) for that grid only. 4.0.0 left such data
+    invisible to the coarse templates. Returns the relocated node tuples (to be cleared after the level)."""
+    if stride == 1 or not len(hard_idx):
+        return []
+    shape = np.array(sim.shape)
+    last = (shape - 1) // stride * stride
+    best = {}
+    for idx in hard_idx:
+        if np.all(idx % stride == 0):
+            continue
+        lat = np.minimum(((2 * idx + stride) // (2 * stride)) * stride, last)   # round half up (= native)
+        node = tuple(int(v) for v in lat)
+        if not mask[node] or hard[node] != UNKNOWN or sim[node] != UNKNOWN:
+            continue
+        d = float(np.sum((idx - lat) ** 2))
+        if node not in best or d < best[node][0]:
+            best[node] = (d, int(hard[tuple(idx)]))
+    for node, (_, v) in best.items():
+        sim[node] = v
+    return list(best)
 
 
 def _quantize_tuple(values: Sequence[float], step: float):
@@ -436,7 +503,7 @@ class SNESIMMineralSimulator:
             affinity,
             grid_stride=stride,
         )
-        db = self._make_pattern_database(offsets)
+        db = self._make_pattern_database(offsets, lambda t: transform_training_image(t, angles, affinity))
         diagnostics.tree_builds += 1
         if len(self._tree_cache) >= self.config.max_tree_cache:
             first = next(iter(self._tree_cache))
@@ -444,8 +511,9 @@ class SNESIMMineralSimulator:
         self._tree_cache[key] = db
         return db
 
-    def _make_pattern_database(self, offsets):
-        return PatternDatabase(self.training_image, self.categories, offsets)
+    def _make_pattern_database(self, offsets, transform=None):
+        ti = self.training_image if transform is None else transform(self.training_image)
+        return PatternDatabase(ti, self.categories, offsets)
 
     def _extract_conditioning(self, sim, idx, offsets):
         center = np.array(idx, dtype=int)
@@ -531,7 +599,7 @@ class SNESIMMineralSimulator:
         diagnostics_all = []
 
         for r in range(nr):
-            rng = np.random.default_rng(base_seed + 104729 * r)
+            rng = np.random.default_rng(np.random.SeedSequence(base_seed, spawn_key=(r,)))
             sim = np.full(shape, UNKNOWN, dtype=np.int64)
             hard_mask = (hard != UNKNOWN) & mask
             sim[hard_mask] = hard[hard_mask]
@@ -560,8 +628,11 @@ class SNESIMMineralSimulator:
             informed_total = float(counts.sum())
 
             levels = list(range(max(1, self.config.n_multigrids) - 1, -1, -1))
+            hard_idx = np.argwhere(hard_mask)
             for lev in levels:
                 stride = 2 ** lev
+                relocated = _relocate_hard(sim, hard, hard_idx, mask, stride)
+                diag.relocated_hard += len(relocated)
                 nodes = []
                 for idx in np.ndindex(*shape):
                     if not mask[idx] or sim[idx] != UNKNOWN:
@@ -596,7 +667,7 @@ class SNESIMMineralSimulator:
                     p = _apply_servo(p, current, target_prior,
                                      float(self.config.servo_lambda))
                     local_soft = softp[idx] if softp is not None else None
-                    p = _apply_soft(p, local_soft, db.prior,
+                    p = _apply_soft(p, local_soft, target_prior,
                                     self.config.soft_tau)
 
                     chosen_i = int(rng.choice(np.arange(len(self.categories)),
@@ -606,13 +677,15 @@ class SNESIMMineralSimulator:
                     counts[chosen_i] += 1.0
                     informed_total += 1.0
                     diag.simulated_nodes += 1
+                for node in relocated:                 # relocated data condition only their own grid
+                    sim[node] = UNKNOWN
 
             remaining = np.argwhere(mask & (sim == UNKNOWN))
             for arr_idx in remaining:
                 idx = tuple(int(x) for x in arr_idx)
                 p = target_prior.copy()
                 local_soft = softp[idx] if softp is not None else None
-                p = _apply_soft(p, local_soft, train_prior,
+                p = _apply_soft(p, local_soft, target_prior,
                                 self.config.soft_tau)
                 chosen_i = int(rng.choice(np.arange(len(self.categories)),
                                           p=p))
@@ -704,7 +777,7 @@ def _simulate_native(ti,shape,config,categories,hard,mask,soft,rotation_map,affi
     proportions=[] if cfg.target_proportions is None else [cfg.target_proportions.get(int(c),0.) for c in cats]
     output=[];diagnostics=[];known=(hard!=UNKNOWN)&mask
     for realization in range(nr):
-        native.seed=base_seed+104729*realization
+        native.seed=int(np.random.SeedSequence(base_seed,spawn_key=(realization,)).generate_state(1,np.uint64)[0])
         if soft is not None and np.asarray(soft).shape!=shape+(len(cats),):raise ValueError('Soft probability shape mismatch')
         result=snesim_native_static(ti,hard,cats,proportions,native,mask.astype(int).ravel(),
                                    [] if soft is None else np.asarray(soft,float).ravel(),cfg.soft_tau)

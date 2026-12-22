@@ -1,8 +1,8 @@
 ---
 title: "DeepRBF Technical Reference Manual"
-subtitle: "Version 3.5.1"
+subtitle: "Version 4.0.0"
 author: "Ramadhani W. Ndonde, DeepFusion Geoscience Limited"
-date: "November 2026"
+date: "December 2026"
 ---
 
 # Scope
@@ -12,9 +12,8 @@ backends, the grade-shell workflow (every setting and report field), the GSLIB-c
 native and Python interfaces, building from source, testing and versioning. The [User Guide](user_guide.md) covers
 everyday use.
 
-This manual was checked against release 3.4.2 and updated for 3.5.0 and 3.5.1 (Python package `deeprbf` and native
-module `deeprbf_recovered`, which must have the same version). Cite the release you used, for example Ndonde (2026),
-DeepRBF version 3.5.1, archived on Zenodo
+Everything stated here was checked against release 3.4.2 (Python package `deeprbf` and native module
+`deeprbf_recovered`, both 3.4.2). Cite the release as Ndonde (2026), DeepRBF version 3.4.2, archived on Zenodo
 (all versions: https://doi.org/10.5281/zenodo.24232966; each release also has its own version DOI).
 
 # Architecture
@@ -102,7 +101,7 @@ fitting.
 | Solver | `solver_backend()` reports | Used when |
 |--------|----------------------|-------------|
 | Dense LU | `dense_augmented_eigen_partial_pivot_lu` | $n \le$ dense limit and memory within budget (default) |
-| Sparse LDLᵀ + Schur complement | `sparse_cholesky_schur` | compact kernel (`spherical`) and the dense limits exceeded, or forced |
+| Sparse LDL^T^ + Schur complement | `sparse_cholesky_schur` | compact kernel (`spherical`) and the dense limits exceeded, or forced |
 | GMRES, two-level Schwarz | `iterative_augmented_direct_openmp_gmres_ddm_levels=2_blocks=<k>` | non-compact kernel beyond the dense limits, or forced |
 | GMRES with H-matrix product (3.5.0) | `iterative_augmented_hmatrix_aca_gmres_ddm_levels=2_blocks=<k>_hybrid` (`_symmetric` for `cubic`, 3.5.1) | as GMRES, $n \ge 4000$, and a finitely smooth kernel (`gen_cauchy`, `exponential`, `linear`, `cubic`, `thin_plate`) |
 
@@ -112,7 +111,7 @@ fallback if the partial-pivot solve is inaccurate. The dense limits are $n \le 8
 (`set_dense_memory_limit_mb`).
 
 **Sparse.** For compact kernels the matrix $\Phi + \rho I$ is sparse and positive definite. It is assembled from a
-neighbour grid of cell size equal to the support radius, factorised by sparse LDLᵀ, and the drift is handled
+neighbour grid of cell size equal to the support radius, factorised by sparse LDL^T^, and the drift is handled
 through the Schur complement $P^{\mathsf T} (\Phi + \rho I)^{-1} P$. `sparse_solve_info()` returns
 `nnz_lower`, `assembly_seconds`, `factor_seconds`, `solve_seconds` and `relative_residual`.
 `set_sparse_solver(True)` forces this path for compact kernels at any size.
@@ -178,18 +177,17 @@ $z = C r + L r$ (3.5.0, exact product); hybrid, $z = C r$ then $z \mathrel{+}= L
 symmetric, the hybrid step followed by a second coarse correction $z \mathrel{+}= C (r - A z)$, at two extra products
 per iteration. For kernels that grow with distance or are nearly flat over a few hole spacings, the coarse and local
 solutions of the same residual partly cancel in the first two forms and GMRES stalls; the symmetric form converges.
-On drillhole-like data (24-thread workstation): cubic, 4,000 centres, 3.7 s with the 3.5.0 form and 2.0 s with the
-symmetric form; cubic, 10,000 centres with the H-matrix, no convergence in 190 s and 7.8 s; multiquadric, 4,000
-centres, no convergence in 46 s and 13.1 s; Gaussian ($\varepsilon$ = 50 m), 3,000 centres, no convergence and 58 s. For the linear, thin-plate, exponential and generalised
+On drillhole-like data with two threads: cubic, 4,000 centres, 23.6 s (745 products) with the 3.5.0 form and 5.8 s
+(179) with the symmetric form; cubic, 10,000 centres with the H-matrix, no convergence in 133 s and 18.8 s;
+multiquadric, 4,000 centres, no convergence in 289 s and 62 s. For the linear, thin-plate, exponential and generalised
 Cauchy kernels the 3.5.0 forms are 10--40 % faster. `set_preconditioner_form(form)` chooses `auto` (default: symmetric
 for `cubic`, `gaussian`, `multiquadric` and `inverse_multiquadric`, the 3.5.0 form otherwise), `symmetric`, `hybrid`
 or `additive` (the 3.5.0 behaviour); `iterative_info()` reports `preconditioner_symmetric`, and the backend name ends
 in `_symmetric`.
 
-*Limitation.* Near-flat multiquadric and Gaussian shapes on uniformly scattered points remain too ill-conditioned
-for the iterative path (condition numbers near $10^{9}$ at $\nu = 10^{-6}$; on the 3-D Franke function with 8,000
-points GMRES stops at the iteration limit). Use the dense solver within its limits, a compactly supported kernel, or
-`fit_with_reduction`.
+*Limitation.* Wide Gaussian shapes remain ill-conditioned in any solver (condition number near $10^{9}$ at
+$\nu = 10^{-6}$); the iterative fit gets within a factor of 1--2 of the tolerance but may stop at the iteration
+limit. Use the dense solver within its limits, a compactly supported kernel, or `fit_with_reduction`.
 
 The solver controls are static: they apply to all models created afterwards in the process.
 
@@ -201,7 +199,7 @@ reproduced within `fitting_accuracy`. Useful for very dense, redundant data.
 
 | `set_predict_backend` | `last_predict_backend()` reports | Behaviour |
 |------|---------|-----------|
-| `auto` (default) | `compact_grid_openmp` for compact kernels, `direct_openmp` otherwise, `scalfmm` when used | compact kernels sum only centres within the support radius (exact); Gaussian uses ScalFMM when available and targets × centres ≥ 2×10⁹ |
+| `auto` (default) | `compact_grid_openmp` for compact kernels, `direct_openmp` otherwise, `scalfmm` when used | compact kernels sum only centres within the support radius (exact); Gaussian uses ScalFMM when available and targets × centres ≥ 2×10^9^ |
 | `direct` | `direct_openmp` | full $O(n)$ sum per target, exact |
 | `scalfmm` | `scalfmm` | fast multipole method (approximate); raises if the build has no ScalFMM |
 
@@ -456,11 +454,297 @@ Other model classes in the module (not covered in the paper): `NativeGeologicalI
 | `deeprbf.snesim`, `training_images`, `geological_priors` | multiple-point simulation | available |
 | `deeprbf.categorical`, `domain_rbf`, `contact_rbf`, `paired_contact_surface`, `paired_lens` | categorical and contact models | available |
 | `deeprbf.grade`, `resource`, `recoverable` | `GradeEstimator`, `LocalEstimator`, recoverable moments | available |
-| `deeprbf.desurvey`, `io` | `minimum_curvature`, `export_leapfrog_csv` | available |
-| `deeprbf.svgp` | sparse variational Gaussian processes (needs PyTorch) | optional |
+| `deeprbf.desurvey`, `io` | `minimum_curvature`, `export_block_model_csv` | available |
+| `deeprbf.svgp` | sparse variational Gaussian processes (needs PyTorch, `[svgp]`) | optional |
+| `deeprbf.pit` | pit-surface readers and depletion (needs shapely, `[pit]`) | optional |
+| `deeprbf.uncertainty` | geometry uncertainty, withheld-hole statistics, warp, decision layer (4.0) | public API |
+| `deeprbf.evaluate` | `Anisotropy`, `evaluate_tiled` (4.0) | public API |
+| `deeprbf.lodes` | lode modelling: sample types, intercepts, linking, per-lode fields, categorical assembly (4.0) | public API |
 
 "Available" modules are tested and kept for compatibility, but they are not part of the software paper and their
 interfaces may change in minor releases. `deeprbf.runtime_status()` reports the package and backend status.
+
+# Geometry uncertainty
+
+DeepRBF 4.0 adds geometry uncertainty, withheld-hole statistics, a learned structural warp and a decision layer to
+the engine. They are always compiled into the native module (`deeprbf_recovered.v4`); the public Python interface is
+`deeprbf.uncertainty`. Typed stubs (`.pyi`) ship with the package.
+
+## Model and conventions
+
+The 4.0 core works with the generalised covariance $K(r) = -b\,r$ and a linear drift. Universal kriging of an
+intrinsic random function (Matheron, 1973) gives the same interpolant as the linear RBF. The saddle-point system is
+
+$$\mathbf{B}\begin{bmatrix}\boldsymbol{\lambda}\\ \mathbf{c}\end{bmatrix} =
+\begin{bmatrix}\mathbf{K}+b\tau\mathbf{I} & \mathbf{P}\\ \mathbf{P}^{\top} & \mathbf{0}\end{bmatrix}
+\begin{bmatrix}\boldsymbol{\lambda}\\ \mathbf{c}\end{bmatrix} = \begin{bmatrix}\mathbf{f}\\ \mathbf{0}\end{bmatrix},$$
+
+where $\tau$ is the nugget written as a ratio of the slope $b$. The engine's `"linear"` kernel solves
+$[[\mathbf{R}-\tau\mathbf{I},\mathbf{P}],[\mathbf{P}^\top,\mathbf{0}]]$ (signed regularisation for conditionally positive
+definite kernels of order 1). For every right-hand side $[\mathbf{f};\mathbf{0}]$, the engine weights
+$(\boldsymbol{\lambda}',\mathbf{c})$ map to the 4.0 coefficients $(-\boldsymbol{\lambda}',\mathbf{c})$. The test
+`test_deeprbf4_engine.cpp` checks this to $10^{-15}$. The drift order is $[1, x, y, z]$. Inside is $s < 0$.
+
+**Solvers.** `engine::choose_solver` factorises the full saddle matrix once with Eigen's partial-pivot LU, up to
+8,000 points (the engine's dense limit). It then reuses that factorisation for every probe and realisation: 0.012 s per
+solve at 4,400 points against 2.7 s to factorise. Above that limit each solve runs through the engine's iterative path:
+GMRES with the two-level domain-decomposition preconditioner and the H-matrix product. At 4,400 points the two paths
+agree to $4\times10^{-8}$.
+
+**ScalFMM.** The ScalFMM backend accepts only the Gaussian kernel. Linear and cubic implicit models are accelerated by
+the H-matrix product and the preconditioner, never by ScalFMM. Grid evaluation in 4.0 uses the direct OpenMP evaluator
+or the octree (below).
+
+## Withheld-hole statistics
+
+**Leave-one-out (Rippa, 1999).** $e_k = \lambda_k / (\mathbf{B}^{-1})_{kk}$. At unit slope the LOO variance is
+$1/(\mathbf{B}^{-1})_{kk}$.
+
+**Diagonal by probing.** Points are coloured greedily so that no two points closer than $\rho$ share a colour. One
+solve per colour then gives $(\mathbf{B}^{-1}\mathbf{z}_c)_k \approx (\mathbf{B}^{-1})_{kk}$. On 1,800 drillhole
+samples, $\rho = 100$ m used 57 solves and gave a median relative error of 0.09 %. Random (Hutchinson) probing with 64
+solves gave 4.6 %. Check $\rho$ against the exact value on a subset of each deposit.
+
+**Leave-one-hole-out (block Rippa).** $\mathbf{e}_H = [(\mathbf{B}^{-1})_{HH}]^{-1}\boldsymbol{\lambda}_H$. It is exact,
+and it solves only the columns of $\mathbf{B}^{-1}$ that the selected holes need.
+
+## Amplitude of the uncertainty (slope $b$)
+
+The interpolant does not depend on $b$, but the realisations do. Three estimators are available.
+
+| Estimator | Formula | Use |
+| --- | --- | --- |
+| `slope_reml` | $b = \boldsymbol{\lambda}_{(1)}^\top\mathbf{f}/(n-4)$ | no hole identifiers |
+| `slope_loho` | $b = \sum_H \boldsymbol{\lambda}_H^\top\mathbf{M}_H^{-1}\boldsymbol{\lambda}_H / \sum_H \lvert H\rvert$, with $\mathbf{M}_H = (\mathbf{B}^{-1})_{HH}$ | indicator data |
+| `slope_contacts` (default) | $b = \operatorname{mean}_p\, e_p^2 / [\mathbf{M}_H^{-1}]_{pp}$ over contact points $p$ ($\lvert f\rvert \le$ tol) of withheld holes | contact or signed-distance data |
+
+REML and `slope_loho` are dominated by points far from the contact, because the field is smooth along each densely
+sampled hole. On SYN-LODE they left contact uncertainty too narrow. `slope_contacts` was 8.4 times REML there and
+restored calibration (see Validation).
+
+`slope_contacts` reads each withheld contact's error as a position error, which requires the body to continue between
+holes. When neighbouring holes do not see the body at all, as with thin, discontinuous lenses coded as a capped
+signed distance, the error is of the order of the cap and $b$ is far too large. `contact_support` (4.0.2) reports the
+share of withheld contacts whose error exceeds half of $\max\lvert f\rvert$. It is 0 % on SYN-LODE and 32 % on the
+Thalanga FarEast massive sulphide (signed distance capped at 20 m), where `slope_contacts` gave $b = 249$ against 18
+from `slope_loho`, and realisation volumes of 0.44–4.69 Mm³ (P10–P90) against 0.15–0.38 Mm³ around a 0.16 Mm³ shell.
+Above 10 % `slope_contacts` warns. A ratio of the two slopes is not a usable test: it was 10.8 on SYN-LODE, where
+`slope_contacts` is the right choice, and 13.6 on Thalanga.
+
+## Conditional realisations
+
+Conditioning by kriging (Journel, 1974) gives $s_c = s^* + Z - Z^*$. The unconditional field $Z$ approximates the
+linear generalised covariance by an exponential covariance whose range $a$ is 20 times the domain diagonal, with
+$C_0 = b\,a$. It is simulated with random Fourier features whose frequencies are $\boldsymbol{\omega} =
+\mathbf{g}/(a\sqrt{\chi^2_1})$, a Student-t with one degree of freedom, which is exact for the exponential in 3D.
+Every realisation reuses the factorisation and is warm-started.
+
+**Target nugget.** `target_nugget` adds independent noise of variance $\texttt{target\_nugget}\cdot b\tau$ at the
+prediction points: 1 for sample support, the block variance-reduction factor for blocks, 0 for smooth geometry. At
+Kilamongo the nugget is 99.5 % of the composite-scale variance. Without it, P(inside) was 0.4 % where 16.7 % was
+observed.
+
+**Outputs.** P(inside) per node, the mean field, inside masks per realisation and tonnes per realisation (from
+`block_tonnes`).
+
+## Learned diffeomorphic warp
+
+The map $\varphi$ is the time-1 flow of $d\mathbf{y}/dt = \boldsymbol{\Theta}\boldsymbol{\psi}(\mathbf{y})$, where
+$\boldsymbol{\psi}$ are random Fourier features at a length scale $\ell$. Because it is a flow,
+$\det J_\varphi = \exp\int\nabla\cdot\mathbf{v}\,dt > 0$, so the warp cannot fold space. It is integrated with RK4,
+with the number of steps set from the Lipschitz bound. The RBF is solved in warped coordinates, which ScalFMM and the
+H-matrix product handle unchanged.
+
+The objective is the withheld-hole error on tune holes, plus an orientation misfit, a $\lVert\boldsymbol{\Theta}\rVert^2$
+penalty and $(\log\det J)^2$. The warp is accepted only if the error on separate check holes drops by more than 10 %
+and $0.2 < \det J < 5$ on the check grid. Above `max_points` (default 3,000), the objective uses a subsample of whole
+holes, while acceptance uses the full data.
+
+## Decision layer
+
+| Function | Method |
+| --- | --- |
+| `select_holes` | Greedy value of information, $\operatorname{var}(T) - \mathbb{E}[\operatorname{var}(T\mid o)]$. The outcome $o$ is the binned intercept length and entry depth along the candidate hole. The conditional variance is cross-fitted: group means are learned on half the realisations and scored on the other half. Later picks are scored on the joint outcome with earlier ones, and picking stops when no hole removes variance. |
+| `IsotonicMap` / `isotonic_fit_apply` | Pool-adjacent-violators map from withheld-hole P to observed frequency (minimum block size 20). |
+| `categorical` | One label per block: the first domain in the precedence order whose realisation is inside. |
+| `fault_block_id` | Partition by known fault planes; each block is modelled from its own data (experimental). |
+| `adaptive_evaluate` | Octree. A cube is split while $\lvert s\rvert \le$ band + half its diagonal. Leaf volumes are clipped to the model box. |
+
+## Interfaces
+
+**C++ headers** (`include/deeprbf4/`, C++17, OpenMP): `deeprbf4.hpp` (interfaces `SaddleOperator`, `Solver` and
+`Evaluator`; GMRES and dense LU; `loo_exact`, `loo_probing`, `SpectralField`, `conditional_realisations`,
+`VelocityWarp`), `deeprbf4_engine.hpp` (`EngineSaddle`, `EngineRefitSolver`, `EigenFactorSolver`, `choose_solver`) and
+`deeprbf4_decision.hpp` (`loho_block`, `slope_loho`, `slope_contacts`, `select_holes`, `IsotonicMap`, `categorical`,
+`fault_block_id`, `adaptive_evaluate`).
+
+**Python** (`deeprbf.uncertainty`, over `deeprbf_recovered.v4`):
+
+| Function | Returns |
+| --- | --- |
+| `interpolate(X, f, grid, tau)` | the deterministic field at `grid` (no simulation noise) |
+| `tune_nugget(X, f, hole_id, taus)` | best `tau` and the withheld-hole error per `tau` |
+| `loo(X, f, tau, method, radius)` | `e`, `dinv`, `b_hat`, `nsolves`, `solver` |
+| `realisations(X, f, grid, b, tau, nreal, seed, nfeat, a_factor, keep_masks, block_tonnes, target_nugget)` | `p_inside`, `mean_field`, `masks`, `tonnes`, `solver` |
+| `loho(X, f, hole_id, tau, holes)` | residuals per hole |
+| `slope_loho(...)`, `slope_contacts(...)` | slope $b$ |
+| `select_holes(masks, grid, collars, azimuth, dip, length, k, spacing, max_dist, block_tonnes)` | `order`, `gain`, `gain_frac`, `p_hit` |
+| `isotonic_fit_apply(p_withheld, y_withheld, p_apply)` | recalibrated P |
+| `categorical(inside_by_domain, precedence)`, `fault_block_id(points, fault_points, fault_normals)` | labels, block codes |
+| `adaptive_evaluate(fun, lo, hi, base, levels, band)` | `centres`, `sizes`, `values`, `volumes`, `n_evals` |
+| `VelocityWarp(Om, ph, theta, centre)` | `.map(X)`, `.jacobian_det(X)`, `.lipschitz()` |
+
+Python-only members: `fit_warp` (the learned warp with its acceptance rule), `slope_reml`, `tonnage`, `IsotonicMap`,
+`domain_probabilities` and `shell_levels`. The NumPy/SciPy reference implementations
+(`deeprbf/uncertainty/_reference.py`, `_decision_reference.py`) hold every method; the tests compare the native code
+with them.
+
+`realisations(...)["mean_field"]` is the average of the simulated fields. With few realisations it carries
+simulation noise; it is not the interpolant. Use `interpolate`.
+
+## Validation
+
+All tests run on 13 December 2026. The scripts are in `examples/uncertainty`; the Thalanga scripts need the GSQ data (see `examples/uncertainty/README.md`).
+
+**Synthetic, with a known truth.** Rippa and block leave-one-hole-out agree with brute-force refits to $3\times10^{-13}$.
+The C++ code agrees with Python to between 0 and $5\times10^{-12}$. Over 12 simulated fields, the 90 % interval covered
+the truth 88.7 % of the time, and the standardised error had a standard deviation of 1.04. When the VOI-selected hole
+was actually drilled and the model re-run, it removed 24.6 % of the tonnage variance, against 1.5 % for a random hole.
+
+**Kilamongo South** (8,214 composites of 2 m in 352 holes; 0.5 g/t indicator; 3 folds of withheld holes).
+
+| Withheld composites, predicted P band | Mean predicted | Observed |
+| --- | --- | --- |
+| 0.10–0.15 | 0.127 | 0.127 |
+| 0.25–0.30 | 0.273 | 0.272 |
+| 0.30–0.40 | 0.340 | 0.323 |
+
+Brier scores are 0.132, 0.137 and 0.158 by fold, against climatology 0.137, 0.145 and 0.158; AUC is 0.55–0.66.
+A contiguous 0.5 g/t shell holds only 17,695 m³ at P50, while the ore-grade volume at sample support is
+197,709–215,375 m³ (P10–P90). The warp was rejected, and 5 drill holes remove about 23 % of the tonnage variance.
+
+**SYN-LODE** (MAIN lode, 90 holes, true geometry from the generator). The median mid-surface error at withheld holes is
+2.2–2.9 m and the P90 error 5.4–6.8 m. The warp was rejected. With 40 holes withheld one at a time:
+
+| Slope | Confident but wrong | Brier |
+| --- | --- | --- |
+| REML | 2.0 % | 0.0343 |
+| `slope_contacts` | 0.36 % | 0.0296 |
+
+**Thalanga** (ore horizon, a window of 5,000 composites of 2 m in 148 holes, 3 folds). Data: GSQ dataset DS100103, *NEQ Deposit Atlas – Thalanga* (Geological Survey of Queensland Open Data Portal, CC BY 4.0), prepared with the public Thalanga geometry study (github.com/Ndonde79/thalanga-geometry); scripts in `examples/uncertainty/thalanga_*.py`. AUC is 0.82–0.93, and Brier 0.09–0.11
+against climatology 0.15–0.19. The warp was accepted in 2 of 3 folds with small gains. Probabilities are calibrated
+up to P = 0.6. Above that, isotonic recalibration (learned on two folds, applied to the third) corrects them, from 0.88
+predicted / 0.71 observed to 0.87 / 0.86. Brier is unchanged and AUC falls from 0.883 to 0.866.
+
+## Building and testing
+
+`src/deeprbf4_bindings.cpp` is always part of the module. `tests/uncertainty/` holds the pytest suites: native module
+against a NumPy reference, native ports against the Python reference, the reference checks themselves, and the
+modelling tools. `ctest` runs `uncertainty_core_vs_reference`, the header-only core against a case exported from the
+Python reference. `RUN_ENGINE_ACCEPTANCE.ps1 -Rebuild` builds on Windows, runs the full suite and checks that the
+package, native and `v4` versions all read 4.0.0.
+
+## Limitations
+
+- The realisations simulate the linear kernel only; the cubic kernel ($r^3$) needs its own spectral law.
+- Grid evaluation is direct, tiled (`evaluate_tiled`) or octree. It does not yet use the H-matrix.
+- `select_holes` needs about 200 realisations or more. With a large nugget, outcomes along a hole are nearly unique,
+  and the cross-fitted estimate is then conservative.
+- Indicator models of thin units (Thalanga) are overconfident above P = 0.6 unless recalibrated. Contact coding is
+  preferred where contacts are logged.
+- Faults are inputs. Learned faults and topology uncertainty are not included.
+
+# Lode modelling and tiled evaluation
+
+## Anisotropy and tiled evaluation (`deeprbf.evaluate`)
+
+`Anisotropy(strike, dip, plunge, ratios)` gives orthonormal axes (major along the plunge in the plane, semi in the
+plane, minor normal to it; right-hand rule, the plane dips to `strike + 90`) and `transform(P, centre)`, the scaled
+coordinates in which the isotropic kernel acts: $P' = \mathrm{diag}(1/r)\,A\,(P - c)$.
+
+`evaluate_tiled(X, f, nodes, tau, anisotropy, tile, margin, max_points, thin_cell, fill)` sorts the nodes into
+plan-view tiles. Each tile is solved with `interpolate` on the data inside the tile plus `margin`; above `max_points`
+the outside data ($f > 0$) are thinned on a voxel grid first, then inside and contact points. With one tile covering the
+model the result equals the global solve to $10^{-8}$ (test `test_tiled_equals_global_when_one_tile_covers_all`).
+
+## Lodes (`deeprbf.lodes`)
+
+| Function | Does |
+| --- | --- |
+| `geometry_samples(samples, type_col, use)` | keeps the sample types that define geometry (`drillhole` by default; `channel`, `blasthole` flagged out) |
+| `build_intercepts(samples, ore_col, ..., max_internal_waste)` | one intercept per ore run per hole; returns the intercept table and member samples |
+| `VeinFrame(strike, dip)` | vein frame: `u` along strike, `v` up dip, `w` across the plane |
+| `link_intercepts(I, members, samples, frame, tol0, tol1, range_strike, range_dip, local_radius, min_holes)` | lodes, numbered by number of holes |
+| `compare_frames(I, members, samples, frames)` | lodes, ore captured and share in the five largest lodes, per frame |
+| `lode_fields(samples, I, members, nodes, anisotropy, tau, window, outside_value, clip, close_range)` | one field per lode on the shared nodes |
+| `assemble_categorical(fields, below)` | one label per node through `uncertainty.categorical`; larger lodes take precedence |
+
+**Linking.** Candidates are intercept pairs in different holes within the in-plane ellipse
+$(\Delta u / R_s)^2 + (\Delta v / R_d)^2 \le 1$ and with $|\Delta w| \le t_0 + t_1 d$. They are joined nearest first
+(union-find). A join is refused if the two lodes share a hole, or if either intercept lies more than the tolerance from
+the other lode's local plane: the median $w$ of that lode's intercepts within `local_radius`. The second rule stops
+dense drilling from chaining parallel lodes.
+
+**Per-lode fields.** For lode $L$ the data are the signed along-hole distances to $L$'s intercept in each of its holes
+(negative inside, at least 0.5 m in magnitude, clipped at `clip`), and `outside_value` for samples of other holes within
+`window` (scaled) of $L$. The field is evaluated with `evaluate_tiled` near $L$ and closed with a smooth maximum
+$\tfrac12\left(s + c + \sqrt{(s - c)^2 + 1}\right)$, $c = d_L - $ `close_range`, where $d_L$ is the scaled distance to
+$L$'s intercepts.
+
+# 4.1 methods
+
+**Threads.** `_runtime.configure` sets `OMP_NUM_THREADS` to `DEEPRBF_THREADS` or the physical core count unless it is
+already set. `threads.benchmark` fits a fixed 3,000-point linear RBF and evaluates 200,000 points; its checksum is
+compared across thread counts in the acceptance record.
+
+**H-matrix budget.** During the parallel ACA build the stored low-rank doubles are summed in a critical section;
+past `lowrank_memory_mb` the remaining blocks are skipped, the H-matrix is flagged and discarded, and GMRES runs
+with the exact matrix-free product and the same preconditioner.
+
+**Trend-line frame.** The polyline is resampled at `step`, smoothed by a moving average of width `smooth`, and its
+tangents t and normals n (left of travel) are stored; a point maps to (a_j + (p - l_j)·t_j, third axis,
+(p - l_j)·n_j) with j the nearest line sample, then divided by the ranges.
+
+**Smooth limits.** g = min(f, iso - e / ramp) with e the height above the topography or the distance beyond the
+limit (distances in the frame's axes, scaled so all three lengths count as the limit).
+
+**True width.** For an intercept from a to b with hole direction u, N is the normalised difference of the field
+gradients at the two contacts; width = (b - a) max(|u·N|, floor); width along axis c = width / |N·c|.
+
+**Offset volumes.** The shell moved by d metres is the zero contour of (f - iso) + d |grad f| (a first-order
+boundary shift); at d = 0 it is the shell itself.
+
+**Local contact support.** For each withheld hole, signed-distance codes of the other holes (capped at twice the
+median contact-to-other-hole distance) and their contact points are fitted around each withheld contact (k nearest,
+linear RBF with linear drift); a contact is unsupported when the prediction exceeds half the cap.
+
+**Multi-domain model.** One-hot indicators Y (n x K) are solved against one LU factorisation of the augmented RBF
+matrix; g_k = f_k - max_{j != k} f_j is contoured at zero for each domain, so adjacent domains share their contacts.
+Block fractions are the share of sub-block points where each g_k is the largest.
+
+**Datamine layout.** Header word 25: number of field entries; 26: pages; 27: records on the last page; entries of 7
+words (name, type, record word, word within field, unit, default) from word 28, continuing at the start of the next
+page when a page is full. Data pages hold floor(511 / record words) records.
+
+**Regression kriging / KED.** KED solves [[C, F], [F', 0]] [w; m] = [c0; f0] in a moving neighbourhood. GLS
+regression kriging: beta = (F'C^-1F)^-1 F'C^-1 z, simple kriging of the residuals, variance
+sigma^2_SK + (f0 - F'w)'(F'C^-1F)^-1(f0 - F'w); with all data in the neighbourhood it equals KED.
+
+**Empirical Bayes kriging.** Subsets: k-means centres, `subset_size` nearest samples. For each subset, a nugget +
+structure model is fitted by weighted least squares (weights n / gamma^2), then data are simulated at the subset
+locations from it and re-fitted `n_sim` times. Each node uses its nearest subset's spectrum: ordinary kriging per
+member; mean of the means, variance = mean of the variances + variance of the means; quantiles of the Gaussian
+mixture (lognormal members with the log transform).
+
+**BME.** With prior mean mu and covariance C, (soft s, node x0) given the hard data is Gaussian (m, S). Interval
+values s are drawn from N(m_s, S_ss) truncated to their intervals by Gibbs sampling; x0 given s is Gaussian with
+mean m_0 + S_0s S_ss^-1 (s - m_s) and variance S_00 - S_0s S_ss^-1 S_s0. The posterior is the mixture over the
+draws. Unbounded intervals are dropped (no information); Gaussian soft data enter as hard data with error variance.
+
+**Truth benchmark.** Inside the shell: exp(trend + s r), r a sum of unit-variance exponential random fields (random
+Fourier features, Student-t frequencies) in the frame's axes, s set by bisection to the target CV, then scaled to
+the target mean. Sampling is domain-aware (inside points from inside nodes only) and trilinear, with mean-preserving
+lognormal noise.
 
 # Building from source
 
@@ -493,11 +777,10 @@ Linux (GCC 13).
 
 # Testing
 
-`ctest` runs 19 native tests, including a numerical regression test. `python -m pytest tests` runs 286 Python
-tests with the built module on `PYTHONPATH`; `test_svgp.py` needs PyTorch and Windows-only bootstrap tests skip
-elsewhere. Continuous integration (`.github/workflows/ci.yml`) builds from source and runs both suites on Ubuntu
-24.04 and Windows Server 2022 for every push to `main` and every pull request; the conda `Library/bin` DLL
-directory is added on Windows only when it exists, so the tests also run with python.org builds. `benchmarks/` holds the scripts and raw results behind the paper's timing and accuracy figures
+`ctest` runs the native tests, including a numerical regression test and the 4.0 core against the Python
+reference. `python -m pytest tests` runs the Python tests (engine, `tests/uncertainty`) with the built module on
+`PYTHONPATH`; `test_svgp.py` needs PyTorch and Windows-only bootstrap tests skip
+elsewhere. `benchmarks/` holds the scripts and raw results behind the paper's timing and accuracy figures
 (`bench_deeprbf.py` B0–B7, `bench_geostats.py` G1–G3).
 
 # Versioning
@@ -514,9 +797,18 @@ Zenodo with its own DOI.
 | 3.4.1 | signed-distance example uses a constant drift; Windows-only test skipped elsewhere (DOI 10.5281/zenodo.24241552) |
 | 3.4.2 | regularisation sign fixed for the linear and multiquadric kernels; B3/B5 benchmark additions; these manuals (DOI 10.5281/zenodo.24246601) |
 | 3.5.0 | tabulated kernel evaluation; H-matrix/ACA product with hybrid preconditioner and exact residual check; benchmark B7 |
-| 3.5.1 | symmetric two-level preconditioner: iterative fits converge for cubic, multiquadric and Gaussian kernels |
+| 3.5.1 | symmetric two-level preconditioner |
+| 4.0.0 | geometry uncertainty (`deeprbf.uncertainty`), tiled evaluation and anisotropy (`deeprbf.evaluate`), lode modelling (`deeprbf.lodes`); one build; Python 3.11–3.13 |
 
 # References
+
+Journel, A.G., 1974. Geostatistics for conditional simulation of ore bodies. Economic Geology 69, 673–687.
+
+Matheron, G., 1973. The intrinsic random functions and their applications. Advances in Applied Probability 5,
+439–468.
+
+Rippa, S., 1999. An algorithm for selecting a good value for the parameter c in radial basis function
+interpolation. Advances in Computational Mathematics 11, 193–210.
 
 Deutsch, C.V., Journel, A.G., 1998. GSLIB: Geostatistical Software Library and User's Guide, 2nd ed. Oxford
 University Press, New York.
@@ -524,5 +816,24 @@ University Press, New York.
 McLennan, J.A., Deutsch, C.V., 2006. BOUNDSIM: implicit boundary modeling. Centre for Computational
 Geostatistics Report 8, University of Alberta.
 
+Geological Survey of Queensland. NEQ Deposit Atlas – Thalanga (dataset DS100103). Queensland Government Open Data
+Portal, https://www.data.qld.gov.au/dataset/ds100103. Licence CC BY 4.0.
+
+Gonçalves, Í.G., Nwaila, G.T., 2026. Scalable variational Gaussian process framework for implicit geological
+modelling and compositional grade interpolation. Artificial Intelligence in Geosciences 7(2), 100218.
+https://doi.org/10.1016/j.aiig.2026.100218
+
 Wang, J., Zhao, H., Bi, L., Wang, L., 2018. Implicit 3D modeling of ore body from geological boundary data
 using Hermite radial basis functions. Minerals 8(10), 443. https://doi.org/10.3390/min8100443
+
+## Block support (`deeprbf.workflow.blocks`, 4.0.1)
+
+| Function | Purpose |
+|---|---|
+| `discretise(centres, sizes, nd=(3,3,3))` | explicit nx × ny × nz discretisation points per block |
+| `block_ordinary_kriging(X, v, centres, sizes, vario, search, max_data, min_data, nd)` | ordinary kriging of block averages (GSLIB frame, one neighbourhood per block as kt3d); returns estimate, variance, n_samples, n_available, status |
+| `fraction_inside(triangles, centres, sizes, nd)` | share of each block inside a closed solid (exact edge rule), for tonnes and metal |
+| `gslib_covariance(vario, A, B)` | covariance matrix of a `GSLIBVariogram` |
+
+Select samples by domain (membership of the solid), not by assay; aggregate tonnes and metal from block estimates
+times the block volume inside the domain. See `docs/examples/krige_inside_shell.py`.

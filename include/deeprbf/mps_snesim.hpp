@@ -31,6 +31,7 @@ struct SnesimDiagnostics {
     std::int64_t backoff_events       = 0;
     std::int64_t fallback_to_prior    = 0;
     std::int64_t replicate_sum        = 0;
+    std::int64_t relocated_hard       = 0;   // hard data copied to coarse-lattice nodes (summed over grids)
 };
 
 struct SnesimNativeResult {

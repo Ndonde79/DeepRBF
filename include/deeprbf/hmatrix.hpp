@@ -23,6 +23,7 @@ struct HMatrixOptions {
     double eta = 1.5;             // admissibility: min(diam) <= eta * dist
     int leaf_size = 64;           // maximum points per leaf cluster
     double near_memory_mb = 2048; // store the exact near field if it fits, else recompute it on every product
+    double lowrank_memory_mb = 4096; // 4.1: budget for the low-rank far field; the build stops when it is exceeded
 };
 
 struct HMatrixStats {
@@ -32,6 +33,7 @@ struct HMatrixStats {
     double mean_rank = 0.0;
     double lowrank_mb = 0.0, near_mb = 0.0;
     bool near_stored = false;
+    bool lowrank_budget_exceeded = false; // 4.1: build stopped; the caller must not use this H-matrix
     double build_seconds = 0.0;
     double compression = 0.0;     // stored doubles / n^2
 };

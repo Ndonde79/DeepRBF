@@ -48,12 +48,26 @@ def select_nag_threshold(probability,adverse,holes,*,min_records=30,min_holes=10
             passing.append(dict(cutoff=float(cutoff),records=n,holes=nh,false_nag=errors,error_upper_95=upper))
     return passing[-1] if passing else None
 
-def material_routes(ore,weathering,supported,p_npr_le_2,nag_threshold):
-    ore=np.asarray(ore,bool);w=np.asarray(weathering);support=np.asarray(supported,bool);p=np.asarray(p_npr_le_2,float)
-    if not (ore.shape==w.shape==support.shape==p.shape):raise ValueError('One policy value per block required')
+def material_routes(ore,weathering,supported,p_npr_le_2,nag_threshold,*,oxide_rule=None):
+    """Route blocks to ORE, NAG or PAG_CONTROLLED.
+
+    Primary blocks go to NAG only where supported and P(NPR <= 2) <= nag_threshold. Oxide has no default route
+    (4.0.1): ``oxide_rule`` must state the site's approved weathering rule - 'NAG' (oxide is non-acid forming at this
+    site), 'probability' (same test as primary) or 'PAG' (controlled). Left unset, oxide stays PAG_CONTROLLED.
+    4.0.0 routed every oxide block to NAG, even with a missing or 0.99 adverse probability and no threshold, and
+    accepted probabilities outside [0, 1] (system audit, 18 Dec 2026). Probabilities may be NaN (no estimate) but
+    otherwise must lie in [0, 1]."""
+    ore=np.asarray(ore,bool);w=np.asarray(weathering).astype(str);support=np.asarray(supported,bool);p=np.asarray(p_npr_le_2,float)
+    if not (ore.shape==w.shape==support.shape==p.shape) or ore.ndim!=1:raise ValueError('One policy value per block required')
+    bad=np.isfinite(p)&((p<0)|(p>1))
+    if bad.any() or np.isinf(p).any():raise ValueError(f'{int(bad.sum()+np.isinf(p).sum())} probabilities outside [0, 1]')
+    if oxide_rule not in (None,'NAG','probability','PAG'):raise ValueError("oxide_rule must be None, 'NAG', 'probability' or 'PAG'")
+    if nag_threshold is not None and not (np.isfinite(nag_threshold) and 0<=nag_threshold<=1):raise ValueError('Invalid NAG threshold')
     result=np.full(len(ore),'PAG_CONTROLLED',object)
     if nag_threshold is not None:
-        if not 0<=nag_threshold<=1:raise ValueError('Invalid NAG threshold')
-        result[(w=='PRIMARY')&support&np.isfinite(p)&(p<=nag_threshold)]='NAG'
-    result[w=='OXIDE']='NAG';result[ore]='ORE'
+        passes=support&np.isfinite(p)&(p<=nag_threshold)
+        result[(w=='PRIMARY')&passes]='NAG'
+        if oxide_rule=='probability':result[(w=='OXIDE')&passes]='NAG'
+    if oxide_rule=='NAG':result[w=='OXIDE']='NAG'
+    result[ore]='ORE'
     return result

@@ -5,8 +5,7 @@ from pathlib import Path
 _dll = os.add_dll_directory(str(Path(sys.prefix)/"Library"/"bin")) if os.name == "nt" and (Path(sys.prefix)/"Library"/"bin").is_dir() else None
 from pathlib import Path
 import numpy as np
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'python'))
-from deeprbf_full_turning_bands_v3 import (VariogramSpec,TBSpec,TurningBandsFieldV3,conditional_tb_simulation_v3,clean_conditioning_data)
+from deeprbf._legacy.turning_bands_v3 import (VariogramSpec,TBSpec,TurningBandsFieldV3,conditional_tb_simulation_v3,clean_conditioning_data)
 class ProductionTB(unittest.TestCase):
     def test_covariance_against_independent_formulas(self):
         q=np.array([[0.,0.,0.],[.15,0,0],[.5,0,0],[1.,0,0]])

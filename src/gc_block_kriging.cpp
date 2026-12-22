@@ -19,7 +19,7 @@ namespace deeprbf {
 
 namespace {
     constexpr double REGULARIZATION = 1e-10;
-    constexpr int MAX_LOCAL_NEIGHBORS = 64;
+    constexpr int MAX_LOCAL_NEIGHBORS = 128;   // 4.0.1: was 64 and silently clamped
 }
 
 /// Generate discretization points inside a block (regular grid).
@@ -142,11 +142,14 @@ BlockKrigingResult block_kriging(
     result.estimate.assign(n_blocks, std::numeric_limits<double>::quiet_NaN());
     result.variance.assign(n_blocks, std::numeric_limits<double>::quiet_NaN());
     result.n_samples.assign(n_blocks, 0);
+    result.n_available.assign(n_blocks, 0);
 
     if (sample_xyz.empty() || blocks.empty()) return result;
 
-    max_neighbors = std::clamp(max_neighbors, 1, MAX_LOCAL_NEIGHBORS);
-    min_neighbors = std::max(min_neighbors, 1);
+    if (max_neighbors < 1 || max_neighbors > MAX_LOCAL_NEIGHBORS)
+        throw std::invalid_argument("block kriging: max_neighbors must be in [1, " + std::to_string(MAX_LOCAL_NEIGHBORS) + "]");
+    if (min_neighbors < 1 || min_neighbors > max_neighbors)
+        throw std::invalid_argument("block kriging: min_neighbors must be in [1, max_neighbors]");
     double range = std::max(variogram_range, 1e-9);
 
     SpatialHash hash(std::max(search_radius / 4.0, 1.0));
@@ -162,7 +165,9 @@ BlockKrigingResult block_kriging(
                           (blk.ymin + blk.ymax) * 0.5,
                           (blk.zmin + blk.zmax) * 0.5 };
 
-        auto neighbours = hash.query(centre, search_radius, max_neighbors);
+        int n_within = 0;
+        auto neighbours = hash.query(centre, search_radius, max_neighbors, &n_within);
+        result.n_available[static_cast<size_t>(i)] = n_within;
         if (neighbours.size() < static_cast<size_t>(min_neighbors)) continue;
 
         std::vector<Point3> cond_pts;

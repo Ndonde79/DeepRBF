@@ -1,7 +1,7 @@
 # DeepRBF - Copyright (c) 2026 DeepFusion Geoscience Limited. Licensed under the BSD 3-Clause License (see LICENSE).
 """Topography (or any surface) as an XYZ point cloud from the formats found in mine databases: DXF (3DFACE, POLYLINE
 VERTEX, LWPOLYLINE with elevation, POINT, LINE), Surpac .str (points) or .dtm (its paired .str), CSV (columns X/Y/Z,
-XP/YP/ZP, EAST/NORTH/RL or similar). Datamine .dm: read through a registered reader (see register_reader)."""
+XP/YP/ZP, EAST/NORTH/RL or similar), Datamine extended-precision .dm (XP/YP/ZP or X/Y/Z fields; 4.1)."""
 from __future__ import annotations
 import os, numpy as np, pandas as pd
 
@@ -52,7 +52,9 @@ def read_points(path):
     if ext == '.dxf': P = _dxf_points(path)
     elif ext in ('.str', '.dtm'): P = _surpac_points(path)
     elif ext in ('.csv', '.txt'): P = _csv_points(path)
-    elif ext == '.dm': raise ValueError('Datamine .dm: register a reader with surfaces.register_reader(".dm", fn) (Kilamongo study dmread.py)')
+    elif ext == '.dm':
+        from ..datamine import read_points as dm_points
+        P = dm_points(path)
     else: raise ValueError(f'Unsupported surface format: {ext}')
     if len(P) < 3: raise ValueError(f'{path}: fewer than 3 surface points read')
     return P

@@ -18,7 +18,8 @@ std::vector<Neighbor> canonical_query(const KDTree3& tree,const Point3& q,double
     if(found.size()>static_cast<size_t>(count)&&key(found[count-1].distance)==key(found[count].distance))
         found=tree.query(q,std::min(radius+1e-12,found[count-1].distance+1e-12),static_cast<int>(tree.points.size()));
     std::sort(found.begin(),found.end(),[&](const Neighbor& a,const Neighbor& b){auto da=key(a.distance),db=key(b.distance);return da==db?a.index<b.index:da<db;});
-    if(found.size()>static_cast<size_t>(count))found.resize(count);return found;
+    if(found.size()>static_cast<size_t>(count))found.resize(count);
+    return found;
 }
 double separation(const Point3& a,const Point3& b) {
     return std::hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);

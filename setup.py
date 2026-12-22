@@ -20,7 +20,7 @@ class CMakeBuild(build_ext):
         eigen=os.environ.get('EIGEN3_ROOT',str(Path(sys.prefix)/'Library/include/eigen3'))
         args=[cmake,'-S',str(root),'-B',str(build),
               '-DPython3_EXECUTABLE='+sys.executable,'-Dpybind11_DIR='+pybind11.get_cmake_dir(),
-              '-DDEEPRBF_EIGEN_ROOT='+eigen,'-DDEEPRBF_BUILD_TESTS=OFF',
+              '-DDEEPRBF_EIGEN_ROOT='+eigen,'-DCMAKE_BUILD_TYPE=Release','-DDEEPRBF_BUILD_TESTS=OFF',
               '-DDEEPRBF_PORTABLE_TESTS=OFF','-DDEEPRBF_ENABLE_MKL=OFF','-DDEEPRBF_ENABLE_SCALFMM=OFF']
         if os.name=='nt': args+=['-G',os.environ.get('CMAKE_GENERATOR','Visual Studio 18 2026'),'-A','x64']
         subprocess.run(args,check=True)
@@ -31,5 +31,6 @@ class CMakeBuild(build_ext):
         destination=Path(self.get_ext_fullpath(ext.name));destination.parent.mkdir(parents=True,exist_ok=True)
         shutil.copy2(candidates[0],destination)
 
-setup(packages=find_packages(),py_modules=['deeprbf_core'],
+setup(packages=find_packages(include=['deeprbf','deeprbf.*']),py_modules=['deeprbf_core'],
+      package_data={'deeprbf':['py.typed','*.pyi','uncertainty/*.pyi']},
       ext_modules=[Extension('deeprbf_recovered',sources=[])],cmdclass={'build_ext':CMakeBuild})

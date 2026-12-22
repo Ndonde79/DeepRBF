@@ -8,13 +8,13 @@ import pandas as pd
 from scipy.spatial.transform import Rotation
 
 
-def export_leapfrog_csv(path,centers,attributes,*,block_size,minimum_corner,dimensions,rotation=None):
-    """Write CSV, .csv.txt import settings and .grid.json for Leapfrog.
+def export_block_model_csv(path,centers,attributes,*,block_size,minimum_corner,dimensions,rotation=None):
+    """Write a regular block-model CSV, a .csv.txt import note and a .grid.json geometry file.
 
     Rotation rows are right-handed world axes. minimum_corner is in world XYZ.
     Attributes are a mapping or DataFrame with one row per center. Geometry is
     retained exactly; this function never regrids or infers missing grid cells.
-    The output is numerically verified, not tested inside a live Leapfrog GUI.
+    The output is numerically verified; check the import in the receiving modelling package.
     """
     path=Path(path);xyz=np.asarray(centers,float);cell=np.asarray(block_size,float)
     corner=np.asarray(minimum_corner,float);dims=np.asarray(dimensions)
@@ -42,12 +42,12 @@ def export_leapfrog_csv(path,centers,attributes,*,block_size,minimum_corner,dime
     path.parent.mkdir(parents=True,exist_ok=True)
     temporary=path.with_suffix(path.suffix+'.tmp');output.to_csv(temporary,index=False,float_format='%.9f');temporary.replace(path)
     path.with_suffix('.grid.json').write_text(json.dumps(metadata,indent=2),encoding='utf-8')
-    text='Leapfrog regular block model\nCentroids: X Y Z, world coordinates in metres\n'
+    text='Regular block model\nCentroids: X Y Z, world coordinates in metres\n'
     text+='Block size X Y Z: '+' '.join(map(str,cell))+'\n'
     text+='Size in blocks X Y Z: '+' '.join(map(str,dims))+'\n'
     text+='Minimum corner X Y Z (world): '+' '.join(f'{v:.9f}' for v in corner)+'\n'
     text+='Custom Rotation, left handed; each axis relative to the previous rotation:\n'
     text+='\n'.join(f'{a}: {v:.9f} degrees' for a,v in zip('ZYX',angles))
-    text+='\nRotation origin with offsets: OFF\nImport via Block Models > Import Block Model > Regular.\nConfirm ALL centroids match the grid before finishing.\n'
+    text+='\nRotation origin with offsets: OFF\nImport as a regular (non-sub-blocked) block model.\nConfirm ALL centroids match the grid before finishing.\n'
     Path(str(path)+'.txt').write_text(text,encoding='utf-8')
     return metadata

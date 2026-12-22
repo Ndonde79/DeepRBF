@@ -1,25 +1,24 @@
 # DeepRBF
 
-[![CI](https://github.com/Ndonde79/DeepRBF/actions/workflows/ci.yml/badge.svg)](https://github.com/Ndonde79/DeepRBF/actions/workflows/ci.yml)
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24232966.svg)](https://doi.org/10.5281/zenodo.24232966)
-
 DeepRBF is a C++ engine with a Python interface for implicit geological modelling with radial basis functions
 (RBF) and for the geostatistics used inside the resulting shapes.
 
-- **Implicit modelling:** RBF interpolation with no, constant or linear drift and a nugget as regularisation.
-  Covariance kernels with a range (spherical, exponential, generalised Cauchy, Gaussian) as well as linear, cubic,
-  thin-plate and multiquadric. Solvers: dense direct; sparse Cholesky with a Schur complement for the compactly
-  supported spherical kernel; iterative GMRES with a two-level domain-decomposition
-  preconditioner; a hierarchical (H-matrix/ACA) product for large fits with long-tailed kernels. Contact-based ore
-  shells, paired lens surfaces and categorical (domain) probability models.
+- **Implicit modelling:** exact RBF interpolation with a linear drift (Gaussian, linear, cubic, thin-plate,
+  multiquadric kernels), dense or iterative (GMRES with a two-level domain-decomposition preconditioner) solvers,
+  a hierarchical (H-matrix/ACA) product for large fits with long-tailed kernels (3.5.0), contact-based ore shells,
+  paired lens surfaces and categorical (domain) probability models.
 - **Geostatistics:** variograms and cross-variograms, ordinary and block kriging, co-kriging with a linear model
   of coregionalisation, indicator kriging and sequential indicator simulation, truncated (pluri-)Gaussian
   simulation with Gibbs conditioning, SNESIM multiple-point simulation, change of support.
 - **Optional acceleration:** Intel oneMKL for dense solves, ScalFMM 3 (fast multipole method) for Gaussian
   evaluations, OpenMP throughout.
 - **SVGP** (`deeprbf.svgp`, optional PyTorch): sparse variational Gaussian processes for ore shells and grades.
+- **Geometry uncertainty** (`deeprbf.uncertainty`): P10/P50/P90 shells and tonnages from conditional realisations,
+  withheld-hole statistics, a learned structural warp, drill targeting and categorical domains.
+- **Lode modelling** (`deeprbf.lodes`, `deeprbf.evaluate`): intercepts linked hole to hole in a vein frame without
+  chaining, one implicit field per lode with anisotropy and tiled evaluation, all lodes in one categorical model.
 
-Version 3.5.1. The first public source release was 3.4.0. See [CHANGELOG.md](CHANGELOG.md).
+Version 4.0.0. The first public source release was 3.4.0. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Documentation
 
@@ -30,17 +29,15 @@ Version 3.5.1. The first public source release was 3.4.0. See [CHANGELOG.md](CHA
 
 ## Install
 
-Python 3.11 on 64-bit Windows: download the wheel from the
-[latest release](https://github.com/Ndonde79/DeepRBF/releases/latest), check it against `SHA256SUMS`, and install it.
+Python 3.11, 3.12 or 3.13: install the wheel for your Python and platform after checking it against `SHA256SUMS`.
 
 ```
-certutil -hashfile deepfusion_deeprbf-3.5.1-cp311-cp311-win_amd64.whl SHA256
-pip install "deepfusion_deeprbf-3.5.1-cp311-cp311-win_amd64.whl[workflow]"
+certutil -hashfile deepfusion_deeprbf-4.0.0-cp312-cp312-win_amd64.whl SHA256
+pip install "deepfusion_deeprbf-4.0.0-cp312-cp312-win_amd64.whl[workflow]"
 ```
 
-The `workflow` extra adds scikit-image for the grade-shell workflow. The release wheel is portable: OpenMP only,
-without oneMKL or ScalFMM. On Linux and other platforms, build from source (below); the Linux build is tested on
-every change.
+Extras: `workflow` (scikit-image, grade-shell workflow), `pit` (shapely), `svgp` (PyTorch), `all`. The release wheel is portable: OpenMP only,
+without oneMKL or ScalFMM. On other platforms, build from source.
 
 ## Build from source
 
@@ -55,6 +52,15 @@ ctest --test-dir build -C Release
 Options: `-DDEEPRBF_ENABLE_MKL=ON -DDEEPRBF_MKL_ROOT=<oneMKL>` and
 `-DDEEPRBF_ENABLE_SCALFMM=ON -DDEEPRBF_SCALFMM_ROOT=<ScalFMM 3 install>`. `pip wheel . --no-build-isolation`
 builds the portable wheel through `setup.py`.
+
+## Quickstart (no input files)
+
+```
+python examples/uncertainty/quickstart_synthetic.py
+```
+
+Lode modelling and geometry uncertainty on synthetic lodes, in about a minute. Validation on real drilling (Thalanga,
+GSQ dataset DS100103) is described in [examples/uncertainty/README.md](examples/uncertainty/README.md).
 
 ## Quickstart: grade shell from drillholes
 
@@ -99,9 +105,6 @@ software paper. See [benchmarks/README.md](benchmarks/README.md).
 `python -m pytest tests` (or `python tests/<file>.py` for the unittest files) once the built module is on
 `PYTHONPATH`. `test_svgp.py` needs PyTorch.
 
-Continuous integration ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) builds the engine from source and
-runs both test suites on Ubuntu 24.04 and Windows Server 2022 for every push to `main` and every pull request.
-
 ## Licence
 
 BSD 3-Clause, see [LICENSE](LICENSE). Third-party components keep their own licences: Eigen (MPL-2.0),
@@ -115,10 +118,8 @@ If you use DeepRBF, please cite the software release (metadata in [CITATION.cff]
 "Cite this repository" button gives APA and BibTeX):
 
 > Ndonde, R. W. (2026). *DeepRBF: implicit geological modelling and geostatistics with radial basis functions*
-> (Version 3.5.1) [Computer software]. DeepFusion Geoscience Limited. https://doi.org/10.5281/zenodo.24232966
+> (Version 3.5.1) [Computer software]. DeepFusion Geoscience Limited. https://github.com/Ndonde79/DeepRBF
 
-The DOI above resolves to the latest release; each release also has its own version DOI on Zenodo.
-
-A software paper describing DeepRBF is under review at *Applied Computing and Geosciences*.
+A software paper describing DeepRBF (release 3.4.2) has been submitted to *Computers & Geosciences*.
 
 Models built with DeepRBF are drafts for Competent Person review.

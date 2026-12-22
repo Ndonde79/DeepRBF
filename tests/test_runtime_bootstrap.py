@@ -35,7 +35,10 @@ for dll in ('libblas.dll','liblapack.dll','mkl_rt.3.dll'):
  h=get(dll)
  if h:
   out=ctypes.create_unicode_buffer(32768);name(h,out,len(out));loaded[dll]=out.value
-  assert Path(out.value).resolve().parent==(Path(sys.prefix)/'Library/bin').resolve(),out.value
+  allowed=[(Path(sys.prefix)/'Library/bin').resolve()]
+  if dll=='mkl_rt.3.dll':  # the engine links oneAPI MKL; runtime_bootstrap adds its bin folder on purpose
+   allowed.append((Path(os.environ.get('ONEAPI_ROOT',r'C:\Program Files (x86)\Intel\oneAPI'))/'mkl/latest/bin').resolve())
+  assert Path(out.value).resolve().parent in allowed,out.value
 print(json.dumps(dict(status='PASS',loaded=loaded)))
 '''
         env=os.environ.copy()

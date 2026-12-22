@@ -381,7 +381,7 @@ public:
 
         if (cfg_.max_levels > 1 && coarse_level_.valid &&
             static_cast<int>(coarse_level_.indices.size()) > MIN_COARSE_SIZE * 2) {
-            TwoLevelDDMConfig rec_cfg = cfg_;
+            [[maybe_unused]] TwoLevelDDMConfig rec_cfg = cfg_;
             rec_cfg.max_levels = cfg_.max_levels - 1;
 
             std::vector<std::array<double, 3>> coarse_centers;
@@ -561,6 +561,12 @@ std::string NativeExactRBFImplicitModel::preconditioner_form() { return precondi
 double NativeExactRBFImplicitModel::hmatrix_tol_ = 1.0e-9;
 double NativeExactRBFImplicitModel::hmatrix_eta_ = 1.5;
 double NativeExactRBFImplicitModel::hmatrix_near_mb_ = 2048.0;
+double NativeExactRBFImplicitModel::hmatrix_lowrank_mb_ = 4096.0;
+void NativeExactRBFImplicitModel::set_hmatrix_lowrank_memory_mb(double megabytes) {
+    if (!(megabytes > 0.0 && std::isfinite(megabytes))) throw std::invalid_argument("set_hmatrix_lowrank_memory_mb: positive finite value required");
+    hmatrix_lowrank_mb_ = megabytes;
+}
+double NativeExactRBFImplicitModel::hmatrix_lowrank_memory_mb() { return hmatrix_lowrank_mb_; }
 int NativeExactRBFImplicitModel::hmatrix_leaf_ = 64;
 constexpr int HMATRIX_AUTO_MIN_N = 4000;
 // 3.5.0: accepted exact residual of an H-matrix solution on the sampled rows, max |r_i| / max |b_i|.
@@ -728,17 +734,25 @@ void NativeExactRBFImplicitModel::fit_iterative(
                                         kid == KernelId::InverseMultiquadric;
     HMatrixOptions hopt;
     hopt.tol = hmatrix_tol_; hopt.eta = hmatrix_eta_; hopt.leaf_size = hmatrix_leaf_; hopt.near_memory_mb = hmatrix_near_mb_;
-    const bool want_h = hmatrix_mode_ == "on" ||
+    hopt.lowrank_memory_mb = hmatrix_lowrank_mb_;
+    const bool want_h0 = hmatrix_mode_ == "on" ||
                         (hmatrix_mode_ == "auto" && n >= HMATRIX_AUTO_MIN_N && !smooth_ill_conditioned);
 
     std::unique_ptr<RBFMatrixFreeOperator> op;
-    if (want_h) {
+    if (want_h0) {
         RBFOperatorConfig hcfg = op_cfg;
         hcfg.use_hmatrix = true; hcfg.prefer_scalfmm = false; hcfg.hmatrix_options = hopt;
         op = std::make_unique<RBFMatrixFreeOperator>(centers, hcfg);
     } else {
         op = std::make_unique<RBFMatrixFreeOperator>(centers, op_cfg);
     }
+    // 4.1: H-matrix over its low-rank memory budget -> exact matrix-free product (O(n) memory, O(n^2) per product).
+    bool budget_fallback = false; double budget_used_mb = 0.0;
+    if (want_h0 && op->hmatrix() && op->hmatrix()->stats().lowrank_budget_exceeded) {
+        budget_fallback = true; budget_used_mb = op->hmatrix()->stats().lowrank_mb;
+        op = std::make_unique<RBFMatrixFreeOperator>(centers, op_cfg);
+    }
+    const bool want_h = want_h0 && !budget_fallback;
     int n_products = 0;
 
     std::vector<double> rhs(static_cast<std::size_t>(aug_dim), 0.0);
@@ -876,6 +890,9 @@ void NativeExactRBFImplicitModel::fit_iterative(
         iterative_info_["hmatrix_sampled_rel_residual"] = rel;
     }
     iterative_info_["hmatrix"] = want_h ? 1.0 : 0.0;
+    iterative_info_["hmatrix_lowrank_budget_mb"] = hmatrix_lowrank_mb_;
+    iterative_info_["hmatrix_budget_fallback"] = budget_fallback ? 1.0 : 0.0;
+    if (budget_fallback) iterative_info_["hmatrix_lowrank_mb_at_stop"] = budget_used_mb;
     iterative_info_["hmatrix_fallback"] = 0.0;
     iterative_info_["gmres_restart"] = gcfg.restart;
     iterative_info_["preconditioner_hybrid"] = hybrid ? 1.0 : 0.0;
@@ -916,6 +933,7 @@ void NativeExactRBFImplicitModel::fit_iterative(
     const bool h_final = want_h && iterative_info_["hmatrix_fallback"] == 0.0;
     solver_backend_ = std::string("iterative_augmented_") + (h_final ? "hmatrix_aca" : op->backend_name()) +
                       (iterative_info_["hmatrix_fallback"] == 1.0 ? "_after_hmatrix_check" : "") +
+                      (budget_fallback ? "_after_hmatrix_memory_budget" : "") +
                       "_gmres_ddm_levels=" + std::to_string(preconditioner.has_coarse_level() ? 2 : 1) +
                       "_blocks=" + std::to_string(preconditioner.n_local_blocks()) +
                       (hybrid ? (pform == 2 ? "_symmetric" : "_hybrid") : "");
@@ -1161,4 +1179,56 @@ std::string NativeExactRBFImplicitModel::kernel() const { return kernel_; }
 double NativeExactRBFImplicitModel::epsilon() const { return epsilon_; }
 double NativeExactRBFImplicitModel::regularization() const { return regularization_; }
 
+
+// 4.1: one LU factorisation of the augmented RBF matrix, solved for K right-hand sides at once.
+std::vector<double> NativeExactRBFImplicitModel::fit_predict_multi(
+    const std::string& kernel, double epsilon, double regularization, const std::string& drift,
+    const std::vector<std::array<double, 3>>& centers, const std::vector<double>& values_row_major, int k,
+    const std::vector<std::array<double, 3>>& queries) {
+    if (k < 1) throw std::invalid_argument("fit_predict_multi: k must be >= 1");
+    const int n = static_cast<int>(centers.size());
+    if (n < 1 || values_row_major.size() != static_cast<std::size_t>(n) * static_cast<std::size_t>(k))
+        throw std::invalid_argument("fit_predict_multi: values must be n x k (row-major)");
+    if (!(epsilon > 0.0) || !(regularization >= 0.0) || !std::isfinite(regularization))
+        throw std::invalid_argument("fit_predict_multi: epsilon > 0 and finite regularization >= 0 required");
+    if (n > dense_direct_limit_) throw std::invalid_argument("fit_predict_multi: more centres than the dense limit; fit domains separately");
+    evaluate_kernel(kernel, 0.0, epsilon);
+    const int poly_dim = drift_poly_dim(drift);
+    check_drift_for_kernel(kernel, poly_dim);
+    const int dim = n + poly_dim;
+    const FastKernel kern(kernel, epsilon, bbox_diagonal(centers));
+    const double sys_reg = regularization_sign(kernel_id(kernel)) * regularization;
+    Eigen::MatrixXd A = Eigen::MatrixXd::Zero(dim, dim), B = Eigen::MatrixXd::Zero(dim, k);
+#if defined(_OPENMP)
+#pragma omp parallel for schedule(static)
+#endif
+    for (int i = 0; i < n; ++i) {
+        const auto& ci = centers[static_cast<std::size_t>(i)];
+        for (int j = 0; j < n; ++j) A(i, j) = kern(fast_distance(ci, centers[static_cast<std::size_t>(j)]));
+        A(i, i) += sys_reg;
+        double pb[4] = {0.0, 0.0, 0.0, 0.0}; poly_basis(poly_dim, ci, pb);
+        for (int q = 0; q < poly_dim; ++q) { A(i, n + q) = pb[q]; A(n + q, i) = pb[q]; }
+        for (int c = 0; c < k; ++c) B(i, c) = values_row_major[static_cast<std::size_t>(i) * static_cast<std::size_t>(k) + static_cast<std::size_t>(c)];
+    }
+    Eigen::PartialPivLU<Eigen::MatrixXd> lu(A);
+    const Eigen::MatrixXd W = lu.solve(B);
+    if (!W.allFinite()) throw std::runtime_error("fit_predict_multi: dense solve failed");
+    const int m = static_cast<int>(queries.size());
+    std::vector<double> out(static_cast<std::size_t>(m) * static_cast<std::size_t>(k), 0.0);
+#if defined(_OPENMP)
+#pragma omp parallel for schedule(static)
+#endif
+    for (int q = 0; q < m; ++q) {
+        const auto& p = queries[static_cast<std::size_t>(q)];
+        double* row = out.data() + static_cast<std::size_t>(q) * static_cast<std::size_t>(k);
+        for (int j = 0; j < n; ++j) {
+            const double phi = kern(fast_distance(p, centers[static_cast<std::size_t>(j)]));
+            if (phi == 0.0) continue;
+            for (int c = 0; c < k; ++c) row[c] += phi * W(j, c);
+        }
+        double pb[4] = {0.0, 0.0, 0.0, 0.0}; poly_basis(poly_dim, p, pb);
+        for (int t = 0; t < poly_dim; ++t) for (int c = 0; c < k; ++c) row[c] += pb[t] * W(n + t, c);
+    }
+    return out;
+}
 } // namespace deeprbf

@@ -12,14 +12,14 @@ authors:
     given-names: Ramadhani W.
     affiliation: "DeepFusion Geoscience Limited, Dar es Salaam, Tanzania"
     orcid: "https://orcid.org/0009-0007-0675-9295"
-version: 3.5.1
-date-released: 2026-11-23
-license: BSD-3-Clause
+version: 4.1.0
+date-released: 2026-12-22
 doi: 10.5281/zenodo.24232966
 identifiers:
   - type: doi
     value: 10.5281/zenodo.24232966
     description: Concept DOI for all DeepRBF releases (Zenodo)
+license: BSD-3-Clause
 repository-code: "https://github.com/Ndonde79/DeepRBF"
 keywords:
   - implicit modelling

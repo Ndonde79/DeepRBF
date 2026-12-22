@@ -10,13 +10,29 @@
 #if defined(DEEPRBF_HAS_MKL) && DEEPRBF_HAS_MKL
 #include <mkl.h>
 #include <mkl_lapacke.h>
+#include <cstdlib>
+#include <mutex>
 #endif
 
 namespace deeprbf {
 
 namespace {
 
-bool solve_dense_fallback(std::vector<double>& A,
+#if defined(DEEPRBF_HAS_MKL) && DEEPRBF_HAS_MKL
+// MKL's default (Intel) threading layer loads libiomp5md.dll. In a Conda process NumPy/SciPy or PyTorch have usually
+// loaded an older libiomp5md.dll first, and a newer oneAPI MKL then fails with a delay-load "procedure not found"
+// (Windows exception 0xc06d007f) that kills the interpreter. The engine already runs MKL single-threaded
+// (MKL_NUM_THREADS=1; parallelism comes from its own OpenMP loops), so the sequential layer costs nothing and needs
+// no OpenMP runtime from MKL. Must run before the first MKL call; an explicit MKL_THREADING_LAYER is respected.
+void configure_mkl_threading_once() {
+    static std::once_flag flag;
+    std::call_once(flag, [] {
+        if (!std::getenv("MKL_THREADING_LAYER")) mkl_set_threading_layer(MKL_THREADING_SEQUENTIAL);
+    });
+}
+#endif
+
+[[maybe_unused]] bool solve_dense_fallback(std::vector<double>& A,
                           std::vector<double>& b,
                           int n) {
     if (n <= 0) return false;
@@ -109,11 +125,13 @@ bool solve_dense_linear_system(std::vector<double>& A,
     auto valid_solution=[&](const std::vector<double>& solution){
         long double sum=0,den=0;
         for(int i=0;i<n;++i){long double r=-original_rhs[i];if(!std::isfinite(solution[i]))return false;
-            for(int j=0;j<n;++j)r+=static_cast<long double>(A[static_cast<size_t>(i)*n+j])*solution[j];sum+=r*r;den+=static_cast<long double>(original_rhs[i])*original_rhs[i];}
+            for(int j=0;j<n;++j)r+=static_cast<long double>(A[static_cast<size_t>(i)*n+j])*solution[j];
+            sum+=r*r;den+=static_cast<long double>(original_rhs[i])*original_rhs[i];}
         return std::sqrt(sum)<=1e-8L*std::max(1.L,std::sqrt(den));
     };
 
 #if defined(DEEPRBF_HAS_MKL) && DEEPRBF_HAS_MKL
+    configure_mkl_threading_once();
     try {
         std::vector<MKL_INT> ipiv(static_cast<std::size_t>(n), 0);
         const MKL_INT N = static_cast<MKL_INT>(n);
