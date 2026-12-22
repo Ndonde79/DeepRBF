@@ -106,7 +106,8 @@ jobs:
 
   wheels:
     name: wheel (${{ matrix.os }}, py${{ matrix.python }})
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Release branches build the wheels too, so they are proven before the tag is created.
+    if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/release-')
     needs: build-test
     runs-on: ${{ matrix.os }}
     strategy:
@@ -121,17 +122,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - name: Eigen
+      - name: Eigen (Linux)
+        if: runner.os == 'Linux'
         run: |
-          if [ "$RUNNER_OS" = "Linux" ]; then
-            sudo apt-get update -q && sudo apt-get install -y -q libeigen3-dev
-            echo "EIGEN3_ROOT=/usr/include/eigen3" >> "$GITHUB_ENV"
-          else
-            curl -sSL -o eigen.zip "https://gitlab.com/libeigen/eigen/-/archive/${EIGEN_VERSION}/eigen-${EIGEN_VERSION}.zip"
-            unzip -q eigen.zip -d "$RUNNER_TEMP"
-            echo "EIGEN3_ROOT=$(cygpath -m "$RUNNER_TEMP/eigen-${EIGEN_VERSION}")" >> "$GITHUB_ENV"
-            echo "CMAKE_GENERATOR=Visual Studio 17 2022" >> "$GITHUB_ENV"
-          fi
+          sudo apt-get update -q && sudo apt-get install -y -q libeigen3-dev
+          echo "EIGEN3_ROOT=/usr/include/eigen3" >> "$GITHUB_ENV"
+      - name: Eigen (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://gitlab.com/libeigen/eigen/-/archive/$env:EIGEN_VERSION/eigen-$env:EIGEN_VERSION.zip" -OutFile eigen.zip
+          Expand-Archive eigen.zip -DestinationPath $env:RUNNER_TEMP
+          "EIGEN3_ROOT=$((Join-Path $env:RUNNER_TEMP "eigen-$env:EIGEN_VERSION") -replace '\\','/')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - name: Build wheel
         run: python -m pip wheel . --no-deps -w dist
       - name: Install and smoke-test the wheel
@@ -145,6 +147,7 @@ jobs:
 
   release:
     name: GitHub release
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: wheels
     runs-on: ubuntu-latest
     permissions:
@@ -162,4 +165,3 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           files: dist/*
-          generate_release_notes: true
