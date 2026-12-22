@@ -50,10 +50,11 @@ jobs:
 
       - name: Eigen (Windows)
         if: runner.os == 'Windows'
+        shell: pwsh
         run: |
-          curl -sSL -o eigen.zip "https://gitlab.com/libeigen/eigen/-/archive/${EIGEN_VERSION}/eigen-${EIGEN_VERSION}.zip"
-          unzip -q eigen.zip -d "$RUNNER_TEMP"
-          echo "EIGEN_ROOT=$(cygpath -m "$RUNNER_TEMP/eigen-${EIGEN_VERSION}")" >> "$GITHUB_ENV"
+          Invoke-WebRequest "https://gitlab.com/libeigen/eigen/-/archive/$env:EIGEN_VERSION/eigen-$env:EIGEN_VERSION.zip" -OutFile eigen.zip
+          Expand-Archive eigen.zip -DestinationPath $env:RUNNER_TEMP
+          "EIGEN_ROOT=$((Join-Path $env:RUNNER_TEMP "eigen-$env:EIGEN_VERSION") -replace '\\','/')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Configure
         run: |
