@@ -1,0 +1,6 @@
+{"seam": "west", "seed": 1, "threshold": 0.428, "f1_same_field": 0.5858, "nested_thresholds": [0.424, 0.41, 0.428, 0.41, 0.445], "f1_nested": 0.593, "share_called_nested": 0.1775, "ore": 0.1729, "s": 55}
+{"seam": "west", "seed": 0, "threshold": 0.432, "f1_same_field": 0.5731, "nested_thresholds": [0.414, 0.444, 0.428, 0.425, 0.427], "f1_nested": 0.5792, "share_called_nested": 0.1755, "ore": 0.1729, "s": 46}
+{"seam": "west", "seed": 2, "threshold": 0.428, "f1_same_field": 0.6021, "nested_thresholds": [0.423, 0.437, 0.419, 0.419, 0.414], "f1_nested": 0.6026, "share_called_nested": 0.1759, "ore": 0.1729, "s": 49}
+{"seam": "east", "seed": 1, "threshold": 0.453, "f1_same_field": 0.6361, "nested_thresholds": [0.459, 0.46, 0.445, 0.458, 0.454], "f1_nested": 0.6336, "share_called_nested": 0.1867, "ore": 0.1902, "s": 67}
+{"seam": "east", "seed": 0, "threshold": 0.462, "f1_same_field": 0.6269, "nested_thresholds": [0.436, 0.454, 0.45, 0.472, 0.479], "f1_nested": 0.6297, "share_called_nested": 0.1946, "ore": 0.1902, "s": 67}
+{"seam": "east", "seed": 2, "threshold": 0.453, "f1_same_field": 0.638, "nested_thresholds": [0.456, 0.448, 0.443, 0.461, 0.466], "f1_nested": 0.6356, "share_called_nested": 0.1877, "ore": 0.1902, "s": 69}

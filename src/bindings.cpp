@@ -1501,11 +1501,11 @@ PYBIND11_MODULE(deeprbf_recovered, m) {
         [](const std::vector<std::array<double, 3>>& sample_xyz, const std::vector<int>& sample_categories,
            const std::vector<std::array<double, 3>>& target_xyz, const std::vector<int>& categories,
            const std::vector<GSLIBVariogram>& variograms, const SearchEllipsoid& search, int n_realizations, int max_data,
-           int max_nodes, int multigrid_levels, std::uint64_t seed) {
+           int max_nodes, int multigrid_levels, std::uint64_t seed, const std::string& order_correction) {
             SimulationGSLIBResult r;
             { py::gil_scoped_release nogil;
               r = sis_gslib(points_to_vector(sample_xyz), sample_categories, points_to_vector(target_xyz), categories, variograms,
-                            search, n_realizations, max_data, max_nodes, multigrid_levels, seed); }
+                            search, n_realizations, max_data, max_nodes, multigrid_levels, seed, order_correction); }
             const py::ssize_t n = static_cast<py::ssize_t>(r.n_targets), R = static_cast<py::ssize_t>(r.n_realizations);
             py::array_t<int> sims({n, R});
             auto a = sims.mutable_unchecked<2>();
@@ -1514,7 +1514,9 @@ PYBIND11_MODULE(deeprbf_recovered, m) {
         },
         py::arg("sample_xyz"), py::arg("sample_categories"), py::arg("target_xyz"), py::arg("categories"), py::arg("variograms"),
         py::arg("search"), py::arg("n_realizations") = 10, py::arg("max_data") = 16, py::arg("max_nodes") = 16,
-        py::arg("multigrid_levels") = 3, py::arg("seed") = 69069,
+        py::arg("multigrid_levels") = 3, py::arg("seed") = 69069, py::arg("order_correction") = "unbiased",
         "Sequential indicator simulation (GSLIB sisim conventions): simple IK on global proportions with one standardised "
-        "variogram per category, order-relation correction, multiple-grid path.");
+        "variogram per category, multiple-grid path. order_correction: 'unbiased' (default) clips and rescales the "
+        "probabilities and carries the change over to later nodes, so rare categories are not inflated; 'gslib' clips and "
+        "rescales only, as releases up to 4.1.0 did.");
 }

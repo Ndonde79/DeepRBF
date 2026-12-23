@@ -1,6 +1,6 @@
 ---
 title: "DeepRBF User Guide"
-subtitle: "Grade shells, lodes, geostatistics and geometry uncertainty from drillhole data. Version 4.0.0"
+subtitle: "Grade shells, lodes, geostatistics and geometry uncertainty from drillhole data. Version 4.2.0"
 author: "Ramadhani W. Ndonde, DeepFusion Geoscience Limited"
 date: "December 2026"
 ---
@@ -47,12 +47,12 @@ conda activate deeprbf
 ```
 
 Download the wheel for your Python version (`cp311`, `cp312` or `cp313`), for example
-`deepfusion_deeprbf-4.0.0-cp312-cp312-win_amd64.whl`, and `SHA256SUMS`. Check the file before installing: the hash
+`deepfusion_deeprbf-4.2.0-cp312-cp312-win_amd64.whl`, and `SHA256SUMS`. Check the file before installing: the hash
 printed by `certutil` must match the line for the wheel in `SHA256SUMS`.
 
 ```
-certutil -hashfile deepfusion_deeprbf-4.0.0-cp312-cp312-win_amd64.whl SHA256
-pip install "deepfusion_deeprbf-4.0.0-cp312-cp312-win_amd64.whl[workflow]"
+certutil -hashfile deepfusion_deeprbf-4.2.0-cp312-cp312-win_amd64.whl SHA256
+pip install "deepfusion_deeprbf-4.2.0-cp312-cp312-win_amd64.whl[workflow]"
 ```
 
 The `[workflow]` part also installs scikit-image, which the shell workflow uses to contour the wireframe. Other extras:
@@ -64,14 +64,14 @@ Check the installation:
 python -c "import deeprbf, deeprbf_recovered as n; print(deeprbf.__version__, n.__version__)"
 ```
 
-Both numbers must read `4.0.0`. DeepRBF refuses to start if the Python package and the compiled engine come from
+Both numbers must read `4.2.0`. DeepRBF refuses to start if the Python package and the compiled engine come from
 different versions; reinstall the wheel if they differ.
 
 ## Linux and macOS
 
-There is no release wheel for these platforms yet. Build from source as described in the README and the Technical
-Reference (section *Building from source*). The engine builds with GCC 11 or later and gives the same results as the
-Windows wheel.
+The release also has wheels for 64-bit Linux (`linux_x86_64`), installed in the same way. There is no wheel for macOS:
+build from source as described in the README and the Technical Reference (section *Building from source*). The engine
+builds with GCC 11 or later and gives the same results as the Windows wheel. It has not been tested on macOS.
 
 # Preparing drillhole data
 
@@ -320,7 +320,7 @@ The console shows a summary:
 
 ```
 Kilamongo_Au_0.3_indicator: 17958 composites, 23 bodies, 3.29 Mm3, F1 0.8412,
-  gold inside 94.1%, 54.0 s
+  AU inside 94.1%, 54.0 s
 reference: F1 0.8194, shared 90% of reference volume
 outputs: out/Kilamongo_Au_0.3_indicator.str, ...indicator.dtm, ...indicator.dxf
 ```
@@ -361,7 +361,7 @@ low, or the trend does not match the geology.
 | `precision` | share of composites inside the shell that are ore | 0.74 |
 | `recall` | share of ore composites that are inside the shell | 0.98 |
 | `f1` | balance of the two (harmonic mean) | 0.84 |
-| `gold_inside_share` | share of the total metal (grade × length) inside the shell | 0.94 |
+| `value_inside_share` | share of the total metal (grade × length) inside the shell | 0.94 |
 | `mean_inside`, `mean_outside` | mean composite grade inside and outside (g/t) | 1.93, 0.04 |
 
 High recall with lower precision means an inclusive shell that takes in some waste; the reverse means a tight
@@ -616,6 +616,15 @@ than cores are active.
 
 - `trend.line`: a trend line drawn in one plane (`xz`, `xy` or `yz`); ranges are along the line, along the third
   axis and across the line. Use it when the body bends; a single plane would join the limbs through the bend.
+- `trend.surface` (4.2.0): for one seam, reef or vein that is not flat. The model follows a curved surface through the
+  centre of the ore in each hole, or through your own points (`"points": "seam_floor.csv"`). Example:
+  `"trend": {"ranges": [240, 240, 20], "pitch": 0, "surface": {"bandwidth": 40}}`. Dip and dip azimuth can be left out.
+  Model each seam in its own run.
+- `"iso": "withheld_share"` (4.2.0): sets the threshold so that hidden holes give the logged share of ore. Needs
+  `"validation": {"folds": 5}`.
+- `"distance_limit": {"lengths": [25, 25, 25], "bridge": 50, "data": "all"}` (4.2.0): keeps the shell continuous between
+  holes up to about 100 m apart (twice `bridge`) but stops it 25 m past the outermost holes.
+- `"spacing": [5, 5, 1]` (4.2.0): a finer grid across a thin flat body than along it.
 - `topography_ramp`, `distance_limit`: smooth limits (metres over which the field falls by one unit). The distance
   limit is measured in the model frame from the composites at or above the cut-off.
 - `no_data`: intervals (`hole, from, to`) that should count neither as ore nor as waste.
@@ -663,7 +672,7 @@ published.
 | `unknown method ...` | `method` must be `indicator`, `signed_distance` or `contacts` |
 | `unknown RBF kernel: ...` | check the kernel spelling, e.g. `thin_plate`, not `thinplate` |
 | `set_drift("none"): kernel "linear" is not positive definite` | `linear`, `cubic`, `thin_plate` and `multiquadric` need a drift; use `constant` or `linear` |
-| `DeepRBF Python 4.0.0 requires native 4.0.0; loaded ...` | the Python package and the engine come from different releases; reinstall the wheel |
+| `DeepRBF Python X requires native X; loaded ...` | the Python package and the engine come from different releases; reinstall the wheel |
 | `No module named skimage` | install with the `[workflow]` extra, or `pip install scikit-image` |
 | `survey table lacks columns [...]; set them in "columns"` | a name in `drillholes.columns` does not match your CSV header (names are case-sensitive) |
 | holes listed in `holes_skipped_...` | those holes have no collar or no survey record; fix the database |

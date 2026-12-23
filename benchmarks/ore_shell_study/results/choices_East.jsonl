@@ -1,0 +1,14 @@
+{"seam": "East", "tag": "base", "n": 5678, "ore": 0.1902, "iso": 0.452988, "volume": 1380327, "bodies": 1, "f1": 0.6361, "auc": 0.9035, "brier": 0.0955, "base": 0.3196, "in_sample": 0.7432, "seconds": 109}
+{"seam": "East", "tag": "cut10", "n": 5678, "ore": 0.2483, "iso": 0.4855, "volume": 1864701, "bodies": 1, "f1": 0.7078, "auc": 0.9152, "brier": 0.1005, "base": 0.3979, "in_sample": 0.8188, "seconds": 109}
+{"seam": "East", "tag": "cut18", "n": 5678, "ore": 0.1472, "iso": 0.421426, "volume": 1074672, "bodies": 1, "f1": 0.5778, "auc": 0.8922, "brier": 0.0845, "base": 0.2567, "in_sample": 0.7046, "seconds": 111}
+{"seam": "East", "tag": "ext50", "n": 5678, "ore": 0.1902, "iso": 0.452988, "volume": 1691322, "bodies": 2, "f1": 0.6361, "auc": 0.9035, "brier": 0.0955, "base": 0.3196, "in_sample": 0.7432, "seconds": 113}
+{"seam": "East", "tag": "ext15", "n": 5678, "ore": 0.1902, "iso": 0.452988, "volume": 1205374, "bodies": 1, "f1": 0.6361, "auc": 0.9035, "brier": 0.0955, "base": 0.3196, "in_sample": 0.7426, "seconds": 121}
+{"seam": "East", "tag": "assayed_only", "n": 1653, "ore": 0.6534, "iso": 0.591369, "volume": 3091192, "bodies": 2, "f1": 0.7639, "auc": 0.71, "brier": 0.1989, "base": 0.7903, "in_sample": 0.8322, "seconds": 38}
+{"seam": "East", "tag": "threshold_half", "n": 5678, "ore": 0.1902, "iso": 0.5, "volume": 1150425, "bodies": 2, "f1": 0.6023, "auc": 0.9035, "brier": 0.0955, "base": 0.3196, "in_sample": 0.7186, "seconds": 113}
+{"seam": "East", "tag": "signed_distance", "n": 5678, "ore": 0.1902, "iso": 0.0, "volume": 912817, "bodies": 2, "f1": 0.605, "auc": 0.9017, "brier": null, "base": 0.3196, "in_sample": 0.7375, "seconds": 112}
+{"seam": "East", "tag": "contacts", "n": 5678, "ore": 0.1902, "iso": 0.0, "volume": 1265193, "bodies": 3, "f1": 0.6093, "auc": 0.8869, "brier": null, "base": 0.3196, "in_sample": 0.8069, "seconds": 30}
+{"seam": "East", "tag": "signed_distance_nugget75", "n": 5678, "ore": 0.1902, "iso": 0.0, "volume": 801656, "bodies": 2, "f1": 0.5403, "auc": 0.903, "brier": null, "base": 0.3196, "in_sample": 0.5939, "seconds": 44}
+{"seam": "East", "tag": "contacts_nugget75", "n": 5678, "ore": 0.1902, "iso": 0.0, "volume": 1647969, "bodies": 1, "f1": 0.6426, "auc": 0.8831, "brier": null, "base": 0.3196, "in_sample": 0.7267, "seconds": 19}
+{"seam": "East", "tag": "nugget_50", "n": 5678, "ore": 0.1902, "iso": 0.45706, "volume": 1380012, "bodies": 1, "f1": 0.6333, "auc": 0.8993, "brier": 0.096, "base": 0.3196, "in_sample": 0.7736, "seconds": 79}
+{"seam": "East", "tag": "nugget_30", "n": 5678, "ore": 0.1902, "iso": 0.4639, "volume": 1347719, "bodies": 2, "f1": 0.6269, "auc": 0.8925, "brier": 0.0981, "base": 0.3196, "in_sample": 0.8024, "seconds": 79}
+{"seam": "East", "tag": "nugget_10", "n": 5678, "ore": 0.1902, "iso": 0.476293, "volume": 1304253, "bodies": 2, "f1": 0.6111, "auc": 0.8763, "brier": 0.1033, "base": 0.3196, "in_sample": 0.8273, "seconds": 74}

@@ -111,6 +111,57 @@ def test_sis_conditioning_and_proportion():
     assert abs((R == 1).mean() - c.mean()) < 0.06
 
 
+def _sis_case(seed, p, order_correction, reals=6):
+    """Short-range indicators at scattered points, so that data and local mean agree with the global proportion."""
+    rg = np.random.default_rng(seed)
+    X = rg.uniform(0, 300, (900, 3)) * [1.0, 1.0, 0.2]
+    c = (np.argsort(np.argsort(rg.random(900))) < round(p * 900)).astype(int)
+    G = np.stack(np.meshgrid(np.arange(5, 300, 10.0), np.arange(5, 300, 10.0), np.arange(3, 60, 6.0), indexing="ij"), -1).reshape(-1, 3)
+    V = n.GSLIBVariogram(0.1, [n.GSLIBStructure("spherical", 0.9, 45, 45, 15)])
+    kw = {} if order_correction is None else dict(order_correction=order_correction)
+    R = n.sis_gslib(X.tolist(), c.tolist(), G.tolist(), [0, 1], [V, V], n.SearchEllipsoid(90, 90, 30), n_realizations=reals, seed=100 + seed, **kw)
+    return X, c, G, V, np.asarray(R)
+
+
+@pytest.mark.parametrize("p", [0.1, 0.25, 0.75])
+def test_sis_proportion_unbiased(p):
+    """4.1.0 inflated the rarer category: clipping negative probabilities adds to it at every node."""
+    new = np.mean([(_sis_case(s, p, None)[4] == 1).mean() for s in range(4)]) - p
+    old = np.mean([(_sis_case(s, p, "gslib")[4] == 1).mean() for s in range(4)]) - p
+    assert abs(new) < 0.012
+    assert abs(old) > 0.02 and np.sign(old) == np.sign(0.5 - p)
+
+
+def test_sis_three_categories_different_variograms():
+    rg = np.random.default_rng(9)
+    X = rg.uniform(0, 300, (900, 3)) * [1.0, 1.0, 0.2]
+    c = rg.permutation(np.repeat([1, 2, 3], [90, 270, 540]))
+    G = np.stack(np.meshgrid(np.arange(5, 300, 10.0), np.arange(5, 300, 10.0), np.arange(3, 60, 6.0), indexing="ij"), -1).reshape(-1, 3)
+    V = [n.GSLIBVariogram(0.1, [n.GSLIBStructure("spherical", 0.9, a, a, a / 3)]) for a in (30.0, 45.0, 60.0)]
+    R = np.asarray(n.sis_gslib(X.tolist(), c.tolist(), G.tolist(), [1, 2, 3], V, n.SearchEllipsoid(90, 90, 30), n_realizations=8, seed=5))
+    got = [(R == k).mean() for k in (1, 2, 3)]
+    assert np.allclose(got, [0.1, 0.3, 0.6], atol=0.02)
+
+
+def test_sis_local_proportions_are_kept():
+    """The correction follows the kriged probabilities; it does not push a rich area to the global proportion."""
+    rg = np.random.default_rng(12)
+    X = rg.uniform(0, 300, (900, 3)) * [1.0, 1.0, 0.2]
+    c = (rg.random(900) < np.where(X[:, 0] < 150, 0.05, 0.6)).astype(int)
+    G = np.stack(np.meshgrid(np.arange(155, 300, 10.0), np.arange(5, 300, 10.0), np.arange(3, 60, 6.0), indexing="ij"), -1).reshape(-1, 3)
+    V = n.GSLIBVariogram(0.1, [n.GSLIBStructure("spherical", 0.9, 90, 90, 30)]); S = n.SearchEllipsoid(90, 90, 30)
+    R = np.asarray(n.sis_gslib(X.tolist(), c.tolist(), G.tolist(), [0, 1], [V, V], S, n_realizations=6, seed=6))
+    k = np.asarray(n.kriging_gslib(X.tolist(), c.astype(float).tolist(), G.tolist(), V, S, max_data=16, kriging_type="simple", mean=float(c.mean()))["estimate"])
+    assert np.nanmean(k) > c.mean() + 0.1
+    assert abs((R == 1).mean() - np.nanmean(k)) < 0.03
+
+
+def test_sis_order_correction_names():
+    V = n.GSLIBVariogram(0.0, [n.GSLIBStructure("spherical", 1.0, 50, 50, 50)])
+    with pytest.raises(ValueError):
+        n.sis_gslib([[0, 0, 0], [9, 0, 0]], [0, 1], [[5, 0, 0]], [0, 1], [V, V], n.SearchEllipsoid(100, 100, 100), order_correction="none")
+
+
 def test_invalid_inputs():
     V = n.GSLIBVariogram(0.0, [n.GSLIBStructure("cubicish", 1.0, 50, 50, 50)])
     with pytest.raises(ValueError):

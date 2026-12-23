@@ -8,14 +8,18 @@ import numpy as np
 from scipy.ndimage import label, generate_binary_structure
 
 def grid_axes(lo, hi, spacing):
-    return [np.arange(l, h + 1e-9, spacing) for l, h in zip(lo, hi)]
+    """Node coordinates per axis; spacing is one length or one per axis (4.2)."""
+    return [np.arange(l, h + 1e-9, s) for l, h, s in zip(lo, hi, np.broadcast_to(np.asarray(spacing, float), 3))]
 
-def evaluate(predict, lo, hi, spacing, slab=1):
-    """predict: function (n,3 world) -> (n,) values. Evaluated one x-slab at a time to bound memory."""
+def evaluate(predict, lo, hi, spacing, slab=1, keep=None, fill=0.0):
+    """predict: function (n,3 world) -> (n,) values. Evaluated one x-slab at a time to bound memory. keep (4.2):
+    function (n,3) -> bool; nodes it rejects are not evaluated and get `fill`."""
     ax = grid_axes(lo, hi, spacing); f = np.empty([len(a) for a in ax])
     for i in range(0, len(ax[0]), slab):
         G = np.stack(np.meshgrid(ax[0][i:i + slab], ax[1], ax[2], indexing='ij'), -1)
-        f[i:i + slab] = np.asarray(predict(G.reshape(-1, 3))).reshape(G.shape[:3])
+        P = G.reshape(-1, 3); k = np.ones(len(P), bool) if keep is None else keep(P); v = np.full(len(P), float(fill))
+        if k.any(): v[k] = np.asarray(predict(P[k]))
+        f[i:i + slab] = v.reshape(G.shape[:3])
     return f, ax
 
 def clip_topography(f, ax, topo_xyz, iso):
@@ -60,9 +64,36 @@ def soft_distance_limit(f, ax, frame_rotate, data_xyz, lengths, iso, ramp, slab=
     d = np.minimum(d, L[0] + 20 * ramp).reshape(f.shape)
     return soft_cap(f, d - L[0], iso, ramp)
 
+def near_data(frame_rotate, data_xyz, lengths, margin):
+    """Function (n,3) -> bool: points within the distance limit plus `margin` metres (metric of soft_distance_limit)."""
+    from scipy.spatial import cKDTree
+    L = np.asarray(lengths, float)
+    if L.shape != (3,) or (L <= 0).any(): raise ValueError('lengths must be three positive distances')
+    s = L[0] / L; tree = cKDTree(frame_rotate(np.asarray(data_xyz, float)) * s)
+    return lambda P: np.isfinite(tree.query(frame_rotate(P) * s, distance_upper_bound=L[0] + margin)[0])
+
+def footprint_excess(frame_rotate, data_xyz, lengths, bridge, resolution):
+    """Extrapolation limit with bridging (4.2), measured in the plane of the model frame. Returns a function (n,3) ->
+    metres past the limit (negative inside). The footprint is every in-plane position within `bridge` of a data point,
+    trimmed back by (bridge - lengths[0]): a gap between holes is kept when all of it lies within `bridge` of a hole,
+    while the outer edge stops lengths[0] beyond the last holes."""
+    from scipy.ndimage import distance_transform_edt, map_coordinates
+    from scipy.spatial import cKDTree
+    L = np.asarray(lengths, float); bridge, r = float(bridge), float(resolution)
+    if L.shape != (3,) or (L <= 0).any(): raise ValueError('lengths must be three positive distances')
+    if bridge < L[0] or r <= 0: raise ValueError('bridge must be at least lengths[0]')
+    s = L[0] / L[:2]; D = frame_rotate(np.asarray(data_xyz, float))[:, :2] * s; D = np.unique((D / (0.1 * r)).round(), axis=0) * 0.1 * r
+    lo = D.min(0) - bridge - 4 * r; n = np.ceil((D.max(0) + bridge + 4 * r - lo) / r).astype(int) + 1
+    g = np.stack(np.meshgrid(*[lo[i] + r * np.arange(n[i]) for i in range(2)], indexing='ij'), -1).reshape(-1, 2)
+    d = cKDTree(D).query(g)[0].reshape(n); e = np.where(d <= bridge, -distance_transform_edt(d <= bridge) * r, d - bridge) + (bridge - L[0])
+    def excess(P):
+        q = frame_rotate(P)[:, :2] * s; c = (q - lo) / r; v = map_coordinates(e, c.T, order=1, mode='nearest')
+        return v + r * np.linalg.norm(c - np.clip(c, 0, n - 1), axis=1)                        # beyond the raster: add the distance to it
+    return excess
+
 def filter_small(f, spacing, iso, min_volume):
     inside = f >= iso; lab, nb = label(inside, generate_binary_structure(3, 3))
-    vol = np.bincount(lab.ravel()) * spacing ** 3; vol[0] = 0; keep = vol >= min_volume
+    vol = np.bincount(lab.ravel()) * float(np.prod(np.broadcast_to(spacing, 3))); vol[0] = 0; keep = vol >= min_volume
     g = np.where(keep[lab] | ~inside, f, np.minimum(f, iso - 1e-3))
     return g, dict(bodies_found=int(nb), bodies_kept=int(keep[1:].sum()), bodies_removed=int(nb - keep[1:].sum()), body_volumes_m3=sorted(vol[1:][keep[1:]].round(1).tolist(), reverse=True))
 

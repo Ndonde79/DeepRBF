@@ -453,7 +453,13 @@ SimulationGSLIBResult sgs_gslib(const std::vector<Point3>& X, const std::vector<
 SimulationGSLIBResult sis_gslib(const std::vector<Point3>& X, const std::vector<int>& c, const std::vector<Point3>& T,
                                 const std::vector<int>& cats, const std::vector<GSLIBVariogram>& varios,
                                 const SearchEllipsoid& search, int n_real, int max_data, int max_nodes, int levels,
-                                std::uint64_t seed) {
+                                std::uint64_t seed, const std::string& order_correction) {
+    if (order_correction != "unbiased" && order_correction != "gslib")
+        throw std::invalid_argument("order_correction must be unbiased or gslib");
+    // Simple IK gives probabilities below 0 or above 1 at many nodes. Clipping them raises the mean probability of the
+    // rarer category, and later nodes inherit it. The carry holds the sum of (kriged - used) probability per category;
+    // a share of it is added at each later node, before the clip.
+    const double carry_share = order_correction == "unbiased" ? 0.1 : 0.0;
     check_points(X, "samples"); check_points(T, "targets");
     if (X.size() != c.size()) throw std::invalid_argument("sample/category size mismatch");
     if (cats.size() < 2) throw std::invalid_argument("SIS needs at least two categories");
@@ -510,7 +516,7 @@ SimulationGSLIBResult sis_gslib(const std::vector<Point3>& X, const std::vector<
         std::vector<std::pair<double, int>> nbd, nbn;
         std::vector<Point3> P;
         std::vector<int> C;
-        std::vector<double> pr(K);
+        std::vector<double> pr(K), raw(K), carry(K, 0.0);
         Eigen::VectorXd w;
         int* outr = out.categories.data() + static_cast<size_t>(r) * T.size();
         for (int idx : path) {
@@ -530,10 +536,16 @@ SimulationGSLIBResult sis_gslib(const std::vector<Point3>& X, const std::vector<
                     if (!P.empty() && krige(models[k], t, P, false, w, mu, var)) {
                         for (size_t j = 0; j < P.size(); ++j) p += w(static_cast<Eigen::Index>(j)) * ((C[j] == static_cast<int>(k) ? 1.0 : 0.0) - prop[k]);
                     }
-                    pr[k] = std::clamp(p, 0.0, 1.0);   // order-relation correction: clip, then rescale
+                    raw[k] = p;
+                    pr[k] = std::clamp(p + carry_share * carry[k], 0.0, 1.0);   // order relations: clip, then rescale
                     tot += pr[k];
                 }
                 if (tot <= 1e-12) pr = prop; else for (auto& p : pr) p /= tot;
+                if (carry_share > 0.0) {
+                    double mean = 0.0;
+                    for (size_t k = 0; k < K; ++k) { carry[k] += raw[k] - pr[k]; mean += carry[k] / static_cast<double>(K); }
+                    for (auto& q : carry) q -= mean;   // the used probabilities sum to 1, so the carry sums to 0
+                }
                 const double u = U(rng);
                 double acc = 0.0;
                 drawn = static_cast<int>(K) - 1;

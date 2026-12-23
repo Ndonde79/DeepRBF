@@ -1,0 +1,70 @@
+{
+ "name": "Bootu_West_surface",
+ "drillholes": {
+  "collar": "west_north_collar.csv",
+  "survey": "west_north_survey.csv",
+  "intervals": "west_north_intervals.csv",
+  "value": "ORE_IND",
+  "columns": {
+   "hole": "HoleID",
+   "x": "East",
+   "y": "North",
+   "z": "RL",
+   "depth": "Depth",
+   "dip": "Dip",
+   "azimuth": "Azimuth",
+   "from_": "From",
+   "to": "To"
+  },
+  "dip_positive_down": false,
+  "composite_length": 1.0,
+  "min_fraction": 0.5
+ },
+ "cutoff": 0.5,
+ "method": "indicator",
+ "trend": {
+  "pitch": 0,
+  "ranges": [
+   240,
+   240,
+   20
+  ],
+  "surface": {
+   "bandwidth": 40,
+   "neighbours": 20
+  }
+ },
+ "interpolant": {
+  "kernel": "spherical",
+  "sill": 1.0,
+  "nugget": 0.75,
+  "drift": "constant"
+ },
+ "surface": {
+  "iso": "withheld_share",
+  "spacing": [
+   5,
+   5,
+   1
+  ],
+  "min_volume": 2000.0,
+  "padding": 60.0,
+  "topography": "west_north_topo.csv",
+  "topography_ramp": 5,
+  "distance_limit": {
+   "lengths": [
+    25,
+    25,
+    25
+   ],
+   "bridge": 50,
+   "ramp": 20,
+   "data": "all"
+  }
+ },
+ "validation": {
+  "folds": 5,
+  "seed": 1
+ },
+ "output_dir": "out_west_surface"
+}

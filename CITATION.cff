@@ -12,8 +12,8 @@ authors:
     given-names: Ramadhani W.
     affiliation: "DeepFusion Geoscience Limited, Dar es Salaam, Tanzania"
     orcid: "https://orcid.org/0009-0007-0675-9295"
-version: 4.1.0
-date-released: 2026-12-22
+version: 4.2.0
+date-released: 2026-12-23
 doi: 10.5281/zenodo.24232966
 identifiers:
   - type: doi

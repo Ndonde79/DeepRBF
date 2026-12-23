@@ -19,8 +19,7 @@ from __future__ import annotations
 import json, os, sys, time
 import numpy as np, pandas as pd
 from . import drillholes as dh, mesh as ms, surfaces as sf
-from .anisotropy import Frame
-from .trend_frame import TrendFrame
+from .trend_surface import make_frame
 import deeprbf_recovered as native
 
 M = native.NativeExactRBFImplicitModel
@@ -115,8 +114,7 @@ def run(cfg, base='.'):
     comp = comp.rename(columns={'code': 'value'}); comp, skipped = dh.desurvey(col[['hole', 'x', 'y', 'z']], sur[['hole', 'depth', 'dip', 'azimuth']], comp)
     comp = comp.rename(columns={'value': 'code'}); X = comp[['X', 'Y', 'Z']].to_numpy()
     t, k = cfg['trend'], cfg.get('interpolant', {}); f = k.get('range_factor', 1.0); o = X.mean(0)
-    frame = (TrendFrame(t['line']['points'], np.asarray(t['ranges'], float) * f, t['line'].get('plane', 'xz'), t['line'].get('smooth', 40.0), t['line'].get('step', 1.0), o)
-             if t.get('line') else Frame(t['dip'], t['dip_azimuth'], t.get('pitch', 90.0), np.asarray(t['ranges'], float) * f, o))
+    frame = make_frame(t, f, o, read_points=lambda p: sf.read_points(_p(base, p)))               # trend.surface needs "points" here
     sill, nug = float(k.get('sill', 1.0)), float(k.get('nugget', 0.1))
     model = DomainModel(frame, k.get('kernel', 'spherical'), nug / (sill - nug), k.get('drift', 'none')).fit(X, comp.code, cfg.get('domains'))
     s = cfg.get('surface', {}); h = float(s.get('spacing', 5.0))

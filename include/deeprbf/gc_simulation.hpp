@@ -76,10 +76,12 @@ SimulationGSLIBResult sgs_gslib(const std::vector<Point3>& sample_xyz, const std
                                 double zmax, int multigrid_levels, std::uint64_t seed);
 
 // SIS. One standardised variogram (sill 1) per category, scaled internally by p(1-p).
+// order_correction: "unbiased" clips and rescales the probabilities as "gslib" does, and carries what this changed over
+// to the following nodes, so that the corrections cancel over the realisation. "gslib" is clip and rescale only.
 SimulationGSLIBResult sis_gslib(const std::vector<Point3>& sample_xyz, const std::vector<int>& sample_categories,
                                 const std::vector<Point3>& target_xyz, const std::vector<int>& categories,
                                 const std::vector<GSLIBVariogram>& varios, const SearchEllipsoid& search,
                                 int n_realizations, int max_data, int max_nodes, int multigrid_levels,
-                                std::uint64_t seed);
+                                std::uint64_t seed, const std::string& order_correction = "unbiased");
 
 }  // namespace deeprbf

@@ -45,7 +45,7 @@ option(DEEPRBF_USE_NANOFLANN   "Use bundled nanoflann KD-tree header"   OFF)
 # Version
 # -----------------------------------------------------------------------------
 set(DEEPRBF_VERSION_MAJOR 4)
-set(DEEPRBF_VERSION_MINOR 1)
+set(DEEPRBF_VERSION_MINOR 2)
 set(DEEPRBF_VERSION_PATCH 0)
 set(DEEPRBF_VERSION "${DEEPRBF_VERSION_MAJOR}.${DEEPRBF_VERSION_MINOR}.${DEEPRBF_VERSION_PATCH}")
 

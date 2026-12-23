@@ -1,5 +1,49 @@
 # Changelog
 
+## 4.2.0 — 23 December 2026
+
+### Workflow
+- **Trend surface** (`workflow.trend_surface.SurfaceFrame`, settings `trend.surface`): the anisotropy is measured from a
+  curved surface through the ore centre of each hole (or through given points) instead of a flat plane, for one seam,
+  reef or vein that wanders about its mean plane. The mean plane can be estimated. In withheld-hole folds the plane, the
+  surface and the fit are rebuilt from the training holes. `workflow.domains` accepts it with given points.
+- **Threshold from withheld holes** (`"iso": "withheld_share"`): the share of withheld composites called ore equals the
+  logged share. The withheld-hole report adds AUC, Brier score and the Brier score of a constant share.
+- **Bridging distance limit** (`surface.distance_limit.bridge`): a shell stays continuous across gaps between holes and
+  still stops at a short distance beyond the outermost ones.
+- **Grid spacing per axis** (`"spacing": [x, y, z]`), and nodes well past a distance limit are no longer evaluated; the
+  wireframe is unchanged by that step.
+- **Timing and memory**: the report separates fit, field evaluation, limits and marching cubes, and gives the grid size
+  in megabytes.
+- The Technical Reference is corrected: the workflow drift defaults to `none` for every method (it said `constant` and `linear` for
+  signed distance and contacts), and settings, report fields and functions added in 4.1.0 are listed.
+- The Technical Reference describes the search neighbourhood, the simulation path, the order-relation rule and the variogram fit
+  of the software paper.
+- The Technical Reference gives the solver times and memory of 4.2.0; it still quoted those of 3.5.0.
+- The console and the manuals no longer say "gold" for every element. The report field is `value_inside_share`;
+  `gold_inside_share` is still written with the same number.
+
+### Geostatistics
+- The cause of the extra short-range variation in `sis_gslib` is identified and documented with a test: the clipping of
+  kriged probabilities outside 0 to 1. It belongs to the method and is not removed by the correction below.
+- `kriging_gslib` checked in three dimensions against the Fortran `kt3d` code distributed with PyGSLIB, search included
+  (`benchmarks/kt3d_check`), with a frozen reference in the tests.
+- **`sis_gslib` no longer inflates rare categories.** Clipping the order-relation violations of simple indicator kriging
+  (probabilities below 0 or above 1) biased the simulated proportions towards one half. The part removed or added by the
+  clip is now carried over to the following nodes, so it cancels over a realisation. This changes the results of
+  `sis_gslib` for a given seed; `order_correction="gslib"` reproduces releases up to 4.1.0 exactly.
+- `benchmarks/bench_repeats.py`: repeated timings on one machine (median and range of five runs, each in a new process).
+- `benchmarks/check_solvers.py`: the sparse and iterative solvers against the dense solution, for four kernels.
+- `benchmarks/rerun_software_paper.py`: repeats the checks of the software paper and compares every number. The kt3d check also covers the
+  Bootu Creek composites, and its kt3d estimates are stored, so it runs without a Fortran compiler.
+- `benchmarks/known_deposit.py`: the whole path from drill-hole tables to block grades on synthetic deposits with a known answer.
+- `benchmarks/ore_shell_study`: data, settings, scripts and results of the Bootu Creek ore-shell study. The drill holes are
+  open data of the Northern Territory Geological Survey (CC BY 4.0).
+- Benchmarks: the Kilamongo report blocks are logged (they were null), G2 and G3 use conditioning data that follow the
+  given variogram, and results are written to one file per release. `bench_geostats.py`
+  takes a smaller grid (`--shape`, `--nreal`). Results for 4.2.0 are in `benchmarks/results/*4.2.0*`. README and manuals
+  brought up to date.
+
 ## 4.1.0
 
 Engine and workflow extensions (19 Dec 2026; developed as 4.0.3-4.0.5, none of which was released). Every item has its own tests (`tests/test_*_405.py`); results of
@@ -233,7 +277,7 @@ Python 3.11, 3.12 and 3.13.
   on Linux (GCC, Eigen 3.4, Python 3.11): ctest 3/3, 282 Python tests passed (3 Windows-only skipped), 4.0 tests pass,
   wheel builds and imports.
 
-## 3.5.1 — unreleased
+## 3.5.1 — 23 November 2026
 
 Iterative fits that stalled in 3.5.0 now converge: cubic, multiquadric and Gaussian kernels on drillhole data.
 
@@ -286,7 +330,8 @@ Faster fits with long-tailed kernels. Results within the dense limits are unchan
   `exponential`, `linear`, `cubic` and `thin_plate`; the Gaussian, multiquadric and inverse multiquadric kernels keep the
   exact product (their ill-conditioned systems amplify the product error). The 7,980-sample fit above takes 4.7 s
   (17 times faster than 3.4.2); 19,980 samples take 22 s and 39,960 samples 117 s on two cores. On a 24-thread
-  workstation: 8,000 samples 2.0 s (3.4.2: 23.0 s), 20,000 in 10 s, 40,000 in 42 s, 80,000 in 182 s.
+  workstation: 8,000 samples 2.0 s (3.4.2: 23.0 s), 20,000 in 10 s, 40,000 in 42 s, 80,000 in 182 s (without the
+  memory limit added in 4.1.0; the Technical Reference has the times of the current release).
 - **Preconditioner fix (affects 3.4.2 too).** The coarse level and each local block of the Schwarz preconditioner
   re-checked their solve on every application and dropped out when the residual exceeded 1e-8. On ill-conditioned
   blocks (closely spaced composites) that made the preconditioner change from one GMRES iteration to the next, and

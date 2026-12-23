@@ -33,9 +33,9 @@ python -I tests/test_bindings.py
 
 ## Wiring into the DeepRBF engine (the only engine-specific work)
 
-1. **Operator.** Implement `deeprbf4::SaddleOperator::apply(x, y)` with the existing ScalFMM mat-vec for `[[K + b*tau*I, P],[P^T, 0]]`, where `K(r) = -b r`. If the engine uses `phi(r) = r`, negate the kernel block. The interpolant is unchanged; only the sign of lambda flips.
+1. **Operator.** Implement `deeprbf4::SaddleOperator::apply(x, y)` with the engine's exact or H-matrix product for `[[K + b*tau*I, P],[P^T, 0]]`, where `K(r) = -b r`. ScalFMM cannot be used here: that backend accepts only the Gaussian kernel. If the engine uses `phi(r) = r`, negate the kernel block. The interpolant is unchanged; only the sign of lambda flips.
 2. **Solver.** Wrap the engine's preconditioned Krylov solver as `deeprbf4::Solver::solve(B, rhs, x)`. Keep the preconditioner built once. It is reused for every probe and realisation, and `x` arrives as a warm start.
-3. **Evaluator.** Wrap FMM evaluation at grid nodes as `deeprbf4::Evaluator::eval`.
+3. **Evaluator.** Wrap the engine's direct OpenMP evaluation at grid nodes as `deeprbf4::Evaluator::eval`.
 4. **Bindings.** Replace `DenseSaddle`/`DenseLU`/`DirectEvaluator` in `bindings.cpp` with the three adapters. The Python signatures don't change.
 
 ## Production rules built in
@@ -49,7 +49,3 @@ python -I tests/test_bindings.py
 - Probing LOO is verified against exact LOO on a subset before use. Leave-one-hole-out is exact on the dense path.
 - All realisations use deterministic seeds (audit reproducibility).
 - Withheld-hole errors support geometry decisions; they are not a measure of the resource model.
-
-## Licence note
-
-The warp (component 3) is the commercial differentiator. Keep it in a private repository until the licensing decision is made. Components 1 and 2 can go into the public BSD-3 release.

@@ -1,4 +1,4 @@
-"""DeepRBF 4.0 quickstart on synthetic data (runs in about a minute, no input files).
+"""DeepRBF 4.0 quickstart on synthetic data (about three minutes on two cores, no input files).
 
 Two vertical east-west lodes, 20 m apart, cut at a range of depths by holes dipping 45-70 degrees:
   1. lode modelling: intercepts, frame comparison, linking, one field per lode, one categorical model;

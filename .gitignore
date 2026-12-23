@@ -9,3 +9,6 @@ examples/workflow/out/
 *.whl
 benchmarks/results/*.npy
 scripts/__pycache__/
+benchmarks/ore_shell_study/run/
+benchmarks/results/known_deposit/
+benchmarks/rerun/

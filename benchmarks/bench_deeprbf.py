@@ -1,7 +1,7 @@
 # DeepRBF - Copyright (c) 2026 DeepFusion Geoscience Limited. Licensed under the BSD 3-Clause License (see LICENSE).
-"""DeepRBF benchmark suite (3.3.3; B7 added in 3.5.0) for the Computers & Geosciences software paper.
+"""DeepRBF benchmark suite for the RBF engine. The geostatistics suite (G1-G3) is bench_geostats.py.
 
-Every result is appended as one JSON line to results/bench_results.jsonl, so a partial run is usable.
+Every result is appended as one JSON line to results/bench_results_<version>.jsonl, so a partial run is usable.
 All random inputs are seeded. Heavy cases run in a child process with a time limit, so one slow case
 cannot stop the suite; a timed-out case is recorded with status "timeout".
 
@@ -24,15 +24,15 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-RES = HERE / "results"
+RES = Path(os.environ.get("DEEPRBF_BENCH_OUT") or HERE / "results")
 RES.mkdir(exist_ok=True)
-OUT = RES / os.environ.get("BENCH_OUT", "bench_results.jsonl")
 QUICK = "--quick" in sys.argv
 ONLY = {a.upper() for a in sys.argv[1:] if not a.startswith("--")}
 KILAMONGO = Path(os.environ.get("KILAMONGO_DIR", HERE.parent / "examples" / "kilamongo"))
 
 import deeprbf_recovered as n
 
+OUT = RES / os.environ.get("BENCH_OUT", f"bench_results_{n.__version__}.jsonl")          # one file per release
 M = n.NativeExactRBFImplicitModel
 
 
@@ -346,6 +346,18 @@ def b5():
 
 
 # ----------------------------------------------------------------------------------------- B6
+B6_BLOCKS = ("name", "seconds", "engine", "drillholes", "model", "wireframe", "honouring")          # always written
+B6_OPTIONAL = ("geometry", "reference", "withheld_holes", "uncertainty")                                    # depend on the settings
+
+
+def b6_record(rep):
+    """The blocks of a shell report kept in the log (schema: docs/technical_reference.md, Report schema)."""
+    missing = [k for k in B6_BLOCKS if k not in rep]
+    if missing:
+        raise KeyError(f"shell report has no block {missing}: the report schema changed, update B6_BLOCKS")
+    return {k: rep[k] for k in B6_BLOCKS + B6_OPTIONAL if k in rep}
+
+
 def b6():
     if not KILAMONGO.exists():
         emit(dict(bench="B6", status="skipped", reason=f"{KILAMONGO} not found")); return
@@ -353,16 +365,16 @@ def b6():
         f = KILAMONGO / js
         if not f.exists():
             emit(dict(bench="B6", settings=js, status="skipped", reason="settings file missing")); continue
-        t = time.perf_counter()
+        t, t_start = time.perf_counter(), time.time() - 2
         try:
             p = subprocess.run([sys.executable, "-m", "deeprbf.workflow.shell", js], cwd=str(KILAMONGO), capture_output=True, text=True, timeout=1800)
             rep = None
             cfg = json.load(open(f))
             out_dir = KILAMONGO / cfg.get("output_dir", "out")
-            reps = sorted(out_dir.glob("*_report.json"), key=lambda q: q.stat().st_mtime)
-            if reps:
-                rep = json.load(open(reps[-1]))
-            keep = {k: rep.get(k) for k in ("name", "method", "data", "honour", "volume_m3", "bodies", "reference", "folds", "uncertainty", "seconds")} if rep else None
+            rf = out_dir / f"{cfg['name']}_report.json"
+            if p.returncode == 0 and rf.exists() and rf.stat().st_mtime >= t_start:      # never log a report left by an earlier run
+                rep = json.load(open(rf))
+            keep = b6_record(rep) if rep else None
             emit(dict(bench="B6", settings=js, returncode=p.returncode, wall_s=round(time.perf_counter() - t, 1), report=keep, stdout_tail=p.stdout[-600:]))
         except subprocess.TimeoutExpired:
             emit(dict(bench="B6", settings=js, status="timeout"))

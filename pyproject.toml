@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "deepfusion-deeprbf"
-version = "4.1.0"
+version = "4.2.0"
 description = "Implicit geological modelling with radial basis functions: native C++ engine, geostatistics, geometry uncertainty and lode modelling"
 readme = "README.md"
 license = { text = "BSD-3-Clause" }

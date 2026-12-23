@@ -85,7 +85,7 @@ jobs:
           MOD="$(cd build/module && pwd -W 2>/dev/null || pwd)"
           SEP=':'; [ "$RUNNER_OS" = "Windows" ] && SEP=';'
           export DEEPRBF_MODULE_DIR="$MOD" PYTHONPATH="${MOD}${SEP}${GITHUB_WORKSPACE}"
-          cd "$RUNNER_TEMP" && python -c "import deeprbf, deeprbf_recovered as n; v = (deeprbf.__version__, n.__version__, n.v4.version); print(v); assert v == ('4.1.0',) * 3"
+          cd "$RUNNER_TEMP" && python -c "import deeprbf, deeprbf_recovered as n; v = (deeprbf.__version__, n.__version__, n.v4.version); print(v); assert v == ('4.2.0',) * 3"
 
       - name: Client-name guard
         # The pattern lives in the repository secret CLIENT_NAME_PATTERN so the public tree never lists client names.

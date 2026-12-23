@@ -1,0 +1,85 @@
+data,model,kriging,max_data,compared,one_sample,max_diff_estimate_in_sd,max_diff_variance
+synthetic holes,"spherical, isotropic",ordinary,8,2050,0,1.8100790106738545e-13,8.881784197001252e-16
+synthetic holes,"spherical, isotropic",ordinary,24,2050,0,2.313139930523471e-13,8.326672684688674e-16
+synthetic holes,"spherical, isotropic",ordinary,48,2050,0,2.651648213039101e-13,9.992007221626409e-16
+synthetic holes,"spherical, isotropic",simple,8,2050,0,1.8053775067500262e-13,7.771561172376096e-16
+synthetic holes,"spherical, isotropic",simple,24,2050,0,2.3930654972285506e-13,6.661338147750939e-16
+synthetic holes,"spherical, isotropic",simple,48,2050,0,2.4118715129238633e-13,8.881784197001252e-16
+synthetic holes,"nugget + spherical, rotated",ordinary,8,2050,0,2.8273951312157225e-10,1.35942146428647e-10
+synthetic holes,"nugget + spherical, rotated",ordinary,24,2050,0,2.062093725502817e-10,9.608247530934477e-11
+synthetic holes,"nugget + spherical, rotated",ordinary,48,2050,0,2.7565904821228704e-10,7.474132424079016e-11
+synthetic holes,"nugget + spherical, rotated",simple,8,2050,0,3.551130540738063e-10,5.928635360419321e-11
+synthetic holes,"nugget + spherical, rotated",simple,24,2050,0,2.7489223292231064e-10,5.7206128722953054e-11
+synthetic holes,"nugget + spherical, rotated",simple,48,2050,0,2.9451536999958474e-10,5.909750466770447e-11
+synthetic holes,"nugget + exponential, rotated with rake",ordinary,8,2049,0,7.63063019694771e-10,3.900201273054904e-10
+synthetic holes,"nugget + exponential, rotated with rake",ordinary,24,2049,0,8.706686907513889e-10,3.2365310431714533e-10
+synthetic holes,"nugget + exponential, rotated with rake",ordinary,48,2049,0,6.286380896550677e-10,2.712547964023315e-10
+synthetic holes,"nugget + exponential, rotated with rake",simple,8,2049,0,9.694364747319943e-10,2.1161650209933214e-10
+synthetic holes,"nugget + exponential, rotated with rake",simple,24,2049,0,9.923436123000624e-10,2.0988466520321936e-10
+synthetic holes,"nugget + exponential, rotated with rake",simple,48,2049,0,9.713203673542724e-10,1.938619265118291e-10
+synthetic holes,"nugget + gaussian, rotated",ordinary,8,2046,0,7.207861561109232e-10,3.2997338195173143e-10
+synthetic holes,"nugget + gaussian, rotated",ordinary,24,2046,0,6.416983974050701e-10,3.0588243049578523e-10
+synthetic holes,"nugget + gaussian, rotated",ordinary,48,2046,0,4.56099007605674e-10,2.477695826286208e-10
+synthetic holes,"nugget + gaussian, rotated",simple,8,2046,0,7.549656194867618e-10,1.6373113975731712e-10
+synthetic holes,"nugget + gaussian, rotated",simple,24,2046,0,6.105499936089235e-10,1.973189389659069e-10
+synthetic holes,"nugget + gaussian, rotated",simple,48,2046,0,5.733225452392672e-10,1.904122415297138e-10
+synthetic holes,"nugget + 2 spherical, same axes",ordinary,8,2050,0,3.238988292227262e-10,1.3738410409303015e-10
+synthetic holes,"nugget + 2 spherical, same axes",ordinary,24,2050,0,2.5328506118918104e-10,1.0383316428885792e-10
+synthetic holes,"nugget + 2 spherical, same axes",ordinary,48,2050,0,2.757751753592056e-10,7.320155592793753e-11
+synthetic holes,"nugget + 2 spherical, same axes",simple,8,2050,0,3.594711131359989e-10,7.060607654096884e-11
+synthetic holes,"nugget + 2 spherical, same axes",simple,24,2050,0,4.107337260942634e-10,6.495337601108986e-11
+synthetic holes,"nugget + 2 spherical, same axes",simple,48,2050,0,4.321770504156476e-10,6.223832560436904e-11
+synthetic holes,"nugget + spherical + exponential, different axes, search apart",ordinary,8,2050,0,1.4652707129002948e-10,7.285372305432247e-11
+synthetic holes,"nugget + spherical + exponential, different axes, search apart",ordinary,24,2050,0,1.5208518922877915e-10,6.072475855489756e-11
+synthetic holes,"nugget + spherical + exponential, different axes, search apart",ordinary,48,2050,0,1.3776863963032993e-10,5.499978250611548e-11
+synthetic holes,"nugget + spherical + exponential, different axes, search apart",simple,8,2050,0,1.9604001956304134e-10,3.615074906093696e-11
+synthetic holes,"nugget + spherical + exponential, different axes, search apart",simple,24,2050,0,2.2829844843560371e-10,4.1554648610997447e-11
+synthetic holes,"nugget + spherical + exponential, different axes, search apart",simple,48,2050,0,2.1238526810462244e-10,4.215838789178861e-11
+synthetic holes,"nugget + 3 structures, 3 orientations",ordinary,8,2050,0,8.895950649471516e-11,7.045097838442871e-11
+synthetic holes,"nugget + 3 structures, 3 orientations",ordinary,24,2050,0,8.727307703723799e-11,6.427081089555031e-11
+synthetic holes,"nugget + 3 structures, 3 orientations",ordinary,48,2050,0,8.292653665965883e-11,4.967171118863689e-11
+synthetic holes,"nugget + 3 structures, 3 orientations",simple,8,2050,0,1.1855429831923268e-10,4.111699869469021e-11
+synthetic holes,"nugget + 3 structures, 3 orientations",simple,24,2050,0,1.3266915339934968e-10,3.925992864139971e-11
+synthetic holes,"nugget + 3 structures, 3 orientations",simple,48,2050,0,1.3262825031521237e-10,3.9056202716380994e-11
+Bootu Creek composites,"spherical, isotropic",ordinary,8,2050,0,3.498703454159392e-14,5.551115123125783e-16
+Bootu Creek composites,"spherical, isotropic",ordinary,24,2050,0,9.59890957073953e-14,8.881784197001252e-16
+Bootu Creek composites,"spherical, isotropic",ordinary,48,2050,0,1.1225006915428049e-13,8.881784197001252e-16
+Bootu Creek composites,"spherical, isotropic",simple,8,2050,0,3.6282850635727027e-14,4.440892098500626e-16
+Bootu Creek composites,"spherical, isotropic",simple,24,2050,0,1.0658087374244814e-13,6.661338147750939e-16
+Bootu Creek composites,"spherical, isotropic",simple,48,2050,0,1.5193443703710692e-13,8.326672684688674e-16
+Bootu Creek composites,"nugget + spherical, rotated",ordinary,8,2050,0,4.692295856166574e-10,1.2626211187694025e-10
+Bootu Creek composites,"nugget + spherical, rotated",ordinary,24,2050,0,4.238263763678922e-10,1.0449363596620742e-10
+Bootu Creek composites,"nugget + spherical, rotated",ordinary,48,2050,0,4.3001981037830724e-10,8.307099452764533e-11
+Bootu Creek composites,"nugget + spherical, rotated",simple,8,2050,0,4.668378330609112e-10,6.162648169549811e-11
+Bootu Creek composites,"nugget + spherical, rotated",simple,24,2050,0,4.5959535493378955e-10,6.009992503663852e-11
+Bootu Creek composites,"nugget + spherical, rotated",simple,48,2050,0,4.2811658049004923e-10,5.915579137649729e-11
+Bootu Creek composites,"nugget + exponential, rotated with rake",ordinary,8,2049,0,1.5439214663204447e-09,4.259761432479081e-10
+Bootu Creek composites,"nugget + exponential, rotated with rake",ordinary,24,2049,0,1.723539232461576e-09,3.2497959878696747e-10
+Bootu Creek composites,"nugget + exponential, rotated with rake",ordinary,48,2049,0,1.7131932747890056e-09,2.751786576382642e-10
+Bootu Creek composites,"nugget + exponential, rotated with rake",simple,8,2049,0,1.5755711265115989e-09,2.0928192512315036e-10
+Bootu Creek composites,"nugget + exponential, rotated with rake",simple,24,2049,0,1.7018163334365405e-09,2.1343882217195187e-10
+Bootu Creek composites,"nugget + exponential, rotated with rake",simple,48,2049,0,1.6758494747262071e-09,2.0795465349721098e-10
+Bootu Creek composites,"nugget + gaussian, rotated",ordinary,8,2036,0,1.2506657309997106e-09,3.3388891651497943e-10
+Bootu Creek composites,"nugget + gaussian, rotated",ordinary,24,2036,0,1.3556896007165518e-09,3.030065087727962e-10
+Bootu Creek composites,"nugget + gaussian, rotated",ordinary,48,2036,0,1.5437079806189364e-09,2.339801685735665e-10
+Bootu Creek composites,"nugget + gaussian, rotated",simple,8,2036,0,1.2497093377337344e-09,1.4723100516533805e-10
+Bootu Creek composites,"nugget + gaussian, rotated",simple,24,2036,0,9.594325823777799e-10,1.7139389907327995e-10
+Bootu Creek composites,"nugget + gaussian, rotated",simple,48,2036,0,1.4976277884494925e-09,1.663796878048629e-10
+Bootu Creek composites,"nugget + 2 spherical, same axes",ordinary,8,2050,0,5.869693796537328e-10,1.1677092626172225e-10
+Bootu Creek composites,"nugget + 2 spherical, same axes",ordinary,24,2050,0,6.489612215970607e-10,9.737177730784197e-11
+Bootu Creek composites,"nugget + 2 spherical, same axes",ordinary,48,2050,0,6.679073487093809e-10,8.745959512168611e-11
+Bootu Creek composites,"nugget + 2 spherical, same axes",simple,8,2050,0,5.854931211684917e-10,7.025735548893408e-11
+Bootu Creek composites,"nugget + 2 spherical, same axes",simple,24,2050,0,6.479987541931434e-10,6.297129484522657e-11
+Bootu Creek composites,"nugget + 2 spherical, same axes",simple,48,2050,0,6.70604589909319e-10,6.295186594229563e-11
+Bootu Creek composites,"nugget + spherical + exponential, different axes, search apart",ordinary,8,2050,0,3.1217440732956e-10,9.176104320829381e-11
+Bootu Creek composites,"nugget + spherical + exponential, different axes, search apart",ordinary,24,2050,0,3.2042907980321144e-10,7.36231076103877e-11
+Bootu Creek composites,"nugget + spherical + exponential, different axes, search apart",ordinary,48,2050,0,3.8515800929137197e-10,4.9651061040378863e-11
+Bootu Creek composites,"nugget + spherical + exponential, different axes, search apart",simple,8,2050,0,2.857404069172917e-10,4.770817074728484e-11
+Bootu Creek composites,"nugget + spherical + exponential, different axes, search apart",simple,24,2050,0,3.1460859786238904e-10,4.956524080057534e-11
+Bootu Creek composites,"nugget + spherical + exponential, different axes, search apart",simple,48,2050,0,3.8010546036333524e-10,3.728817254966543e-11
+Bootu Creek composites,"nugget + 3 structures, 3 orientations",ordinary,8,2050,0,1.7727962797627992e-10,7.024270054500903e-11
+Bootu Creek composites,"nugget + 3 structures, 3 orientations",ordinary,24,2050,0,2.374259038475387e-10,6.259448515066879e-11
+Bootu Creek composites,"nugget + 3 structures, 3 orientations",ordinary,48,2050,0,2.329271543227321e-10,5.717504247826355e-11
+Bootu Creek composites,"nugget + 3 structures, 3 orientations",simple,8,2050,0,1.8996987894014896e-10,3.9865111212122883e-11
+Bootu Creek composites,"nugget + 3 structures, 3 orientations",simple,24,2050,0,2.5559211164820254e-10,4.02675670585495e-11
+Bootu Creek composites,"nugget + 3 structures, 3 orientations",simple,48,2050,0,2.327523811270359e-10,4.0130454515008296e-11

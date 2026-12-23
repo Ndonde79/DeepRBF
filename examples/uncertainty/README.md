@@ -2,7 +2,7 @@
 
 | Script | Data | Notes |
 |---|---|---|
-| `quickstart_synthetic.py` | none (generated) | **Start here.** Runs in about a minute: lode modelling and geometry uncertainty on two synthetic lodes. |
+| `quickstart_synthetic.py` | none (generated) | **Start here.** About three minutes on two cores: lode modelling and geometry uncertainty on two synthetic lodes. |
 | `syn_lode_geometry.py` | none (generated) | SYN-LODE validation: a continuous lode drilled by 90 holes. |
 | `thalanga_geometry.py`, `thalanga_slope.py` | Thalanga VHMS deposit, Queensland | Validation on real drilling. Needs the 2 m composites of the Thalanga geometry study. |
 

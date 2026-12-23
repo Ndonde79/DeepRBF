@@ -1,0 +1,26 @@
+case,solver,kernel,n,repeats,backend,fit_median,fit_min,fit_max,predict_median,predict_min,predict_max,peak_mb_median,max_residual
+scaling,sparse,spherical,5000,5,sparse_cholesky_schur,0.509,0.442,0.587,0.022,0.019,0.025,199.0,8.548717289613705e-15
+scaling,hmatrix,gen_cauchy,5000,5,iterative_augmented_hmatrix_aca_gmres_ddm_levels=2_blocks=32_hybrid,0.907,0.745,0.961,0.232,0.226,0.247,481.0,1.5749036973572439e-06
+scaling,scipy_50,linear,5000,5,scipy,0.001,0.001,0.002,3.481,3.09,5.147,281.0,0
+scaling,dense,spherical,5000,5,dense_augmented_mkl_lapacke_dgesv,1.617,1.536,2.649,0.023,0.02,0.033,573.0,5.10702591327572e-15
+scaling,dense,gen_cauchy,5000,5,dense_augmented_mkl_lapacke_dgesv,1.831,1.64,2.678,0.297,0.291,0.317,572.0,8.458511668862911e-15
+scaling,scipy_all,linear,5000,5,scipy,1.53,1.444,2.62,2.319,1.686,2.933,285.0,0
+scaling,sparse,spherical,10000,5,sparse_cholesky_schur,7.5,6.292,9.059,0.025,0.024,0.036,312.0,1.2601031329495527e-14
+scaling,hmatrix,gen_cauchy,10000,5,iterative_augmented_hmatrix_aca_gmres_ddm_levels=2_blocks=64_hybrid,2.625,2.369,2.831,0.448,0.428,0.452,1101.0,3.1694234101098395e-06
+scaling,scipy_50,linear,10000,5,scipy,0.003,0.003,0.003,3.893,3.264,5.511,282.0,0
+scaling,dense,spherical,10000,5,dense_augmented_mkl_lapacke_dgesv,12.414,11.457,18.72,0.026,0.024,0.032,1775.0,6.661338147750939e-15
+scaling,dense,gen_cauchy,10000,5,dense_augmented_mkl_lapacke_dgesv,12.286,11.772,16.285,0.468,0.454,0.471,1775.0,1.0727529975440575e-14
+scaling,scipy_all,linear,10000,5,scipy,1.831,1.635,2.344,5.193,4.209,5.932,902.0,0
+scaling,sparse,spherical,20000,5,sparse_cholesky_schur,61.979,50.341,66.3,0.038,0.026,0.063,648.0,2.8310687127941492e-14
+scaling,hmatrix,gen_cauchy,20000,5,iterative_augmented_hmatrix_aca_gmres_ddm_levels=2_blocks=128_hybrid,13.312,10.583,14.971,0.819,0.793,0.849,2986.0,1.007408472591953e-05
+scaling,scipy_50,linear,20000,5,scipy,0.007,0.006,0.009,4.327,3.606,5.768,283.0,0
+scaling,sparse,spherical,40000,5,sparse_cholesky_schur,301.467,286.414,325.5,0.028,0.027,0.035,1598.0,4.6351811278100286e-14
+scaling,hmatrix,gen_cauchy,40000,5,iterative_augmented_direct_openmp_after_hmatrix_memory_budget_gmres_ddm_levels=2_blocks=256,84.408,82.233,90.164,2.048,2.013,2.175,4721.0,1.7526869032225e-06
+scaling,scipy_50,linear,40000,5,scipy,0.011,0.008,0.013,5.036,3.718,5.637,284.0,0
+scaling,sparse,spherical,80000,5,sparse_cholesky_schur,1351.666,1277.691,1370.776,0.028,0.028,0.031,4206.0,6.195044477408373e-14
+scaling,hmatrix,gen_cauchy,80000,5,iterative_augmented_direct_openmp_after_hmatrix_memory_budget_gmres_ddm_levels=2_blocks=512,201.583,190.19,205.874,4.125,3.935,4.253,4772.0,1.5843575236467594e-06
+scaling,scipy_50,linear,80000,5,scipy,0.019,0.014,0.033,3.864,3.265,4.305,287.0,0
+Kilamongo spherical,workflow,spherical,17958,5,sparse_cholesky_schur,30.17,26.36,35.15,4.08,3.96,4.22,597.0,0
+Kilamongo gen_cauchy,workflow,gen_cauchy,17958,5,iterative_augmented_hmatrix_aca_gmres_ddm_levels=2_blocks=64_hybrid,8.93,8.09,10.87,46.36,42.31,47.14,2324.0,0
+Bootu Creek east,workflow,,5678,5,dense_augmented_mkl_lapacke_dgesv,2.28,2.22,3.02,46.13,37.58,57.39,902.0,0
+Bootu Creek west,workflow,,4985,5,dense_augmented_mkl_lapacke_dgesv,1.69,1.58,2.04,36.18,29.85,37.1,653.0,0

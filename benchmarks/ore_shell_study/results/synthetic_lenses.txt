@@ -1,0 +1,44 @@
+spacing 33.4 sigma 0.7: ore 0.024 lens 0.025 misclassified 0.001 (221s)
+   NN isotropic           F1 0.353 sd 0.008  volume ratio 0.96  DeepRBF minus this +0.467 se 0.003
+   NN                     F1 0.729 sd 0.006  volume ratio 0.96  DeepRBF minus this +0.091 se 0.003
+   Indicator kriging      F1 0.811 sd 0.008  volume ratio 0.96  DeepRBF minus this +0.009 se 0.002
+   Indicator kriging, 0.5 F1 0.789 sd 0.010  volume ratio 0.76  DeepRBF minus this +0.032 se 0.002
+   OK at cut-off          F1 0.778 sd 0.007  volume ratio 1.21  DeepRBF minus this +0.042 se 0.005
+   SciPy RBF (50 nbrs)    F1 0.814 sd 0.008  volume ratio 0.96  DeepRBF minus this +0.006 se 0.002
+   DeepRBF                F1 0.820 sd 0.011  volume ratio 0.96  DeepRBF minus this +0.000 se 0.000
+   DeepRBF, 0.5           F1 0.783 sd 0.012  volume ratio 0.72  DeepRBF minus this +0.037 se 0.002
+   DeepRBF on log grade   F1 0.580 sd 0.026  volume ratio 0.42  DeepRBF minus this +0.240 se 0.008
+   Kriging of log grade   F1 0.606 sd 0.025  volume ratio 0.45  DeepRBF minus this +0.214 se 0.008
+spacing 33.4 sigma 1.2: ore 0.033 lens 0.025 misclassified 0.016 (241s)
+   NN isotropic           F1 0.270 sd 0.007  volume ratio 1.31  DeepRBF minus this +0.467 se 0.003
+   NN                     F1 0.544 sd 0.006  volume ratio 1.32  DeepRBF minus this +0.193 se 0.004
+   Indicator kriging      F1 0.733 sd 0.007  volume ratio 1.31  DeepRBF minus this +0.004 se 0.001
+   Indicator kriging, 0.5 F1 0.707 sd 0.023  volume ratio 0.64  DeepRBF minus this +0.030 se 0.010
+   OK at cut-off          F1 0.743 sd 0.010  volume ratio 1.25  DeepRBF minus this -0.006 se 0.004
+   SciPy RBF (50 nbrs)    F1 0.737 sd 0.004  volume ratio 1.31  DeepRBF minus this -0.000 se 0.002
+   DeepRBF                F1 0.737 sd 0.008  volume ratio 1.31  DeepRBF minus this +0.000 se 0.000
+   DeepRBF, 0.5           F1 0.696 sd 0.023  volume ratio 0.60  DeepRBF minus this +0.041 se 0.010
+   DeepRBF on log grade   F1 0.572 sd 0.032  volume ratio 0.43  DeepRBF minus this +0.165 se 0.013
+   Kriging of log grade   F1 0.595 sd 0.029  volume ratio 0.46  DeepRBF minus this +0.142 se 0.012
+spacing 50 sigma 0.7: ore 0.024 lens 0.025 misclassified 0.001 (155s)
+   NN isotropic           F1 0.239 sd 0.008  volume ratio 0.97  DeepRBF minus this +0.469 se 0.005
+   NN                     F1 0.624 sd 0.005  volume ratio 1.00  DeepRBF minus this +0.085 se 0.007
+   Indicator kriging      F1 0.699 sd 0.009  volume ratio 0.97  DeepRBF minus this +0.010 se 0.003
+   Indicator kriging, 0.5 F1 0.661 sd 0.009  volume ratio 0.69  DeepRBF minus this +0.048 se 0.005
+   OK at cut-off          F1 0.673 sd 0.005  volume ratio 1.27  DeepRBF minus this +0.036 se 0.006
+   SciPy RBF (50 nbrs)    F1 0.707 sd 0.011  volume ratio 0.97  DeepRBF minus this +0.001 se 0.002
+   DeepRBF                F1 0.709 sd 0.011  volume ratio 0.97  DeepRBF minus this +0.000 se 0.000
+   DeepRBF, 0.5           F1 0.664 sd 0.013  volume ratio 0.66  DeepRBF minus this +0.045 se 0.003
+   DeepRBF on log grade   F1 0.468 sd 0.025  volume ratio 0.34  DeepRBF minus this +0.240 se 0.011
+   Kriging of log grade   F1 0.472 sd 0.016  volume ratio 0.39  DeepRBF minus this +0.236 se 0.008
+spacing 50 sigma 1.2: ore 0.032 lens 0.025 misclassified 0.016 (146s)
+   NN isotropic           F1 0.186 sd 0.008  volume ratio 1.30  DeepRBF minus this +0.458 se 0.004
+   NN                     F1 0.465 sd 0.017  volume ratio 1.33  DeepRBF minus this +0.178 se 0.008
+   Indicator kriging      F1 0.639 sd 0.009  volume ratio 1.29  DeepRBF minus this +0.004 se 0.002
+   Indicator kriging, 0.5 F1 0.571 sd 0.013  volume ratio 0.55  DeepRBF minus this +0.073 se 0.006
+   OK at cut-off          F1 0.647 sd 0.004  volume ratio 1.32  DeepRBF minus this -0.004 se 0.004
+   SciPy RBF (50 nbrs)    F1 0.649 sd 0.008  volume ratio 1.29  DeepRBF minus this -0.006 se 0.002
+   DeepRBF                F1 0.643 sd 0.008  volume ratio 1.29  DeepRBF minus this +0.000 se 0.000
+   DeepRBF, 0.5           F1 0.568 sd 0.014  volume ratio 0.52  DeepRBF minus this +0.075 se 0.007
+   DeepRBF on log grade   F1 0.459 sd 0.022  volume ratio 0.35  DeepRBF minus this +0.184 se 0.011
+   Kriging of log grade   F1 0.461 sd 0.017  volume ratio 0.40  DeepRBF minus this +0.183 se 0.008

@@ -3,10 +3,11 @@
 DeepRBF is a C++ engine with a Python interface for implicit geological modelling with radial basis functions
 (RBF) and for the geostatistics used inside the resulting shapes.
 
-- **Implicit modelling:** exact RBF interpolation with a linear drift (Gaussian, linear, cubic, thin-plate,
-  multiquadric kernels), dense or iterative (GMRES with a two-level domain-decomposition preconditioner) solvers,
-  a hierarchical (H-matrix/ACA) product for large fits with long-tailed kernels (3.5.0), contact-based ore shells,
-  paired lens surfaces and categorical (domain) probability models.
+- **Implicit modelling:** exact RBF interpolation with no, constant or linear drift. Covariance kernels (spherical,
+  exponential, generalised Cauchy, Gaussian) and linear, cubic, thin-plate and multiquadric kernels. Dense, sparse
+  (spherical kernel) and iterative solvers (GMRES with a two-level domain-decomposition preconditioner), with a
+  hierarchical (H-matrix/ACA) product for large fits. Indicator, signed-distance and contact-based ore shells, a frame
+  that follows a curved seam, paired lens surfaces and categorical (domain) probability models.
 - **Geostatistics:** variograms and cross-variograms, ordinary and block kriging, co-kriging with a linear model
   of coregionalisation, indicator kriging and sequential indicator simulation, truncated (pluri-)Gaussian
   simulation with Gibbs conditioning, SNESIM multiple-point simulation, change of support.
@@ -18,7 +19,7 @@ DeepRBF is a C++ engine with a Python interface for implicit geological modellin
 - **Lode modelling** (`deeprbf.lodes`, `deeprbf.evaluate`): intercepts linked hole to hole in a vein frame without
   chaining, one implicit field per lode with anisotropy and tiled evaluation, all lodes in one categorical model.
 
-Version 4.0.0. The first public source release was 3.4.0. See [CHANGELOG.md](CHANGELOG.md).
+Version 4.2.0. The first public source release was 3.4.0. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Documentation
 
@@ -32,8 +33,8 @@ Version 4.0.0. The first public source release was 3.4.0. See [CHANGELOG.md](CHA
 Python 3.11, 3.12 or 3.13: install the wheel for your Python and platform after checking it against `SHA256SUMS`.
 
 ```
-certutil -hashfile deepfusion_deeprbf-4.0.0-cp312-cp312-win_amd64.whl SHA256
-pip install "deepfusion_deeprbf-4.0.0-cp312-cp312-win_amd64.whl[workflow]"
+certutil -hashfile deepfusion_deeprbf-4.2.0-cp312-cp312-win_amd64.whl SHA256
+pip install "deepfusion_deeprbf-4.2.0-cp312-cp312-win_amd64.whl[workflow]"
 ```
 
 Extras: `workflow` (scikit-image, grade-shell workflow), `pit` (shapely), `svgp` (PyTorch), `all`. The release wheel is portable: OpenMP only,
@@ -59,7 +60,7 @@ builds the portable wheel through `setup.py`.
 python examples/uncertainty/quickstart_synthetic.py
 ```
 
-Lode modelling and geometry uncertainty on synthetic lodes, in about a minute. Validation on real drilling (Thalanga,
+Lode modelling and geometry uncertainty on synthetic lodes (about three minutes on a two-core computer). Validation on real drilling (Thalanga,
 GSQ dataset DS100103) is described in [examples/uncertainty/README.md](examples/uncertainty/README.md).
 
 ## Quickstart: grade shell from drillholes
@@ -97,7 +98,8 @@ metres it cannot separate contacts logged one to two metres apart down a hole.
 ## Benchmarks
 
 `benchmarks/` contains the scripts and raw results (JSON lines) behind the timing and accuracy figures in the
-software paper. See [benchmarks/README.md](benchmarks/README.md).
+software paper. See [benchmarks/README.md](benchmarks/README.md). `benchmarks/ore_shell_study/` holds the data, settings
+and scripts of the Bootu Creek ore-shell study (drill holes: Northern Territory Geological Survey, CC BY 4.0).
 
 ## Tests
 
@@ -118,8 +120,6 @@ If you use DeepRBF, please cite the software release (metadata in [CITATION.cff]
 "Cite this repository" button gives APA and BibTeX):
 
 > Ndonde, R. W. (2026). *DeepRBF: implicit geological modelling and geostatistics with radial basis functions*
-> (Version 3.5.1) [Computer software]. DeepFusion Geoscience Limited. https://github.com/Ndonde79/DeepRBF
-
-A software paper describing DeepRBF (release 3.4.2) has been submitted to *Computers & Geosciences*.
+> (Version 4.2.0) [Computer software]. DeepFusion Geoscience Limited. https://doi.org/10.5281/zenodo.24232966
 
 Models built with DeepRBF are drafts for Competent Person review.
